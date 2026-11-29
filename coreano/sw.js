@@ -1,5 +1,5 @@
-/* Hangul Gil — caché offline. Versión: coreano-20261128-25lf */
-const CACHE = "coreano-20261128-25lf";
+/* Hangul Gil — caché offline. Versión: coreano-20261129-s1pt */
+const CACHE = "coreano-20261129-s1pt";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

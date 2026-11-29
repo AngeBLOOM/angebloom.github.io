@@ -5313,6 +5313,7 @@ VIEWS.inicio = {
     ${xpActual() ? `<div class="misionSlot misionSlot--top">${misionHTML()}</div>` : ""}
     <!-- las tres tareas del día van arriba del todo: son lo que se mira a diario,
          y enterradas bajo la portada no las encontraba nadie -->
+    ${typeof semanaTarjetaHTML === "function" ? semanaTarjetaHTML() : ""}
     <div class="ini-tit ini-tit--hoy">Hoy <span>desliza →</span></div>
     <div class="ini-hoy">
     <div id="goalBox">${goalHTML()}</div>
@@ -6531,6 +6532,10 @@ const diaMas = n => fechaLocal(Date.now() + n * 864e5);
 
 function marcaFecha(palabra, nivel, acerto){
   if(!S.due || typeof S.due !== "object") S.due = {};
+  /* el día en que se estudió por primera vez: con eso se arma el repaso
+     de la semana (semana.js) */
+  if(!S.estudiado || typeof S.estudiado !== "object") S.estudiado = {};
+  if(!S.estudiado[palabra]) S.estudiado[palabra] = hoyISO();
   /* si has fallado, mañana otra vez, sea cual sea el nivel */
   const dias = acerto ? (DIAS_NIVEL[Math.max(0, Math.min(4, nivel))] || 1) : 1;
   S.due[palabra] = diaMas(dias);
@@ -7238,6 +7243,7 @@ VIEWS.repaso = {
       <h1>Repaso mezclado</h1>
       <p class="lede">${T("repaso_lede","Doce preguntas de todo: letras, clases, vocabulario, escucha, frases y números.")}
       Mejor marca hasta ahora: <b>${S.best.repaso}%</b>.</p></div>
+    ${typeof semanaHTML === "function" ? semanaHTML() : ""}
     <h2 class="sec">Exámenes por lección</h2>
     <p class="sec-note">Uno por lección, que pregunta de lo suyo y nada más. Se abre cuando ya has
     entrado en esa lección, y se aprueba con el 80 %. Lo que llevas pendiente se ve de un golpe.</p>
@@ -7266,6 +7272,7 @@ VIEWS.repaso = {
     </div>`;
   },
   init(){
+    if(typeof semanaInicia === "function") semanaInicia();
     quizEngine($("#mix"), 12, makeMixed, sc => {
       if(sc > S.best.repaso){ S.best.repaso = sc; save(); paintNav(current); } });
     $("#reset").addEventListener("click", e => {
@@ -17980,6 +17987,267 @@ function olvidaConfusion(era, dijiste){
   if(S.confuso[k] <= 0) delete S.confuso[k];
   save();
 }
+
+/* ══════════════════════════════════════════════════════════
+   LA SEMANA · practicar lo de la semana y un test al final
+   ══════════════════════════════════════════════════════════
+   Lo que se estudia un lunes, si no vuelve, el domingo ya no está. Aquí
+   se junta todo lo que empezaste esta semana (palabras y frases) para:
+
+     · PRACTICARLO dando vueltas: van rotando todas, y las que fallas
+       vuelven antes. Se puede hacer cuantas veces se quiera.
+     · Un TEST corto al final de la semana. Se aprueba con el 80 %.
+
+   Si no se aprueba, lo fallado NO se pierde: pasa a la semana siguiente
+   junto con lo nuevo de esa semana (S.arrastre), y además vuelve mañana
+   a la cola de repaso de siempre. Cuando en un test posterior se acierta,
+   sale del arrastre.
+
+   De dónde sale «lo de esta semana»: marcaFecha (part3.js) apunta en
+   S.estudiado el día en que se estudió algo por primera vez. Para lo
+   que se estudió antes de existir esto se calcula a partir de la fecha
+   de repaso y el nivel (fecha de repaso − días de ese nivel = el último
+   día que se estudió), que es lo más cercano que hay.
+
+   Va después de repasar.js (COLA_TIPOS) y antes de part4.js. */
+
+const SEM_TIPOS = ["palabra", "frase"];
+const SEM_APRUEBA = 80;
+
+/* el lunes de la semana de una fecha (AAAA-MM-DD, hora local) */
+function semLunes(iso){
+  const d = iso ? new Date(iso + "T12:00:00") : new Date();
+  const dia = (d.getDay() + 6) % 7;   /* lunes = 0 */
+  return fechaLocal(d.getTime() - dia * 864e5);
+}
+const semFin = lunes => fechaLocal(new Date(lunes + "T12:00:00").getTime() + 6 * 864e5);
+const semDatos = () => {
+  if(!S.semanas || typeof S.semanas !== "object") S.semanas = {};
+  if(!S.arrastre || typeof S.arrastre !== "object") S.arrastre = {};
+  if(!S.estudiado || typeof S.estudiado !== "object") S.estudiado = {};
+  return S;
+};
+
+/* el día en que se estudió (o se estudió por última vez, si es de antes) */
+function semDiaDe(k, nivel){
+  const e = S.estudiado && S.estudiado[k];
+  if(e) return e;
+  const f = fechaDe(k);
+  if(!f) return null;
+  const n = Math.max(0, Math.min(4, nivel || 0));
+  return fechaLocal(new Date(f + "T12:00:00").getTime() - (DIAS_NIVEL[n] || 1) * 864e5);
+}
+
+/* todo lo de esta semana: lo empezado desde el lunes y lo que arrastras */
+function semItems(lunes){
+  semDatos();
+  lunes = lunes || semLunes();
+  const fin = semFin(lunes);
+  const out = [];
+  COLA_TIPOS.filter(t => SEM_TIPOS.indexOf(t.k) >= 0 && t.lista().length >= 4).forEach(t => {
+    t.lista().forEach(x => {
+      const k = t.clave(x);
+      const d = semDiaDe(k, t.nivel(x));
+      const nueva = d && d >= lunes && d <= fin;
+      const arrastra = !!S.arrastre[k];
+      if(nueva || arrastra) out.push({t, x, k, arrastra, flojo: (S.flojo && S.flojo[k]) || 0});
+    });
+  });
+  return out;
+}
+
+/* ── la tarjeta del inicio: solo de viernes a domingo, si hay de qué ── */
+function semanaTarjetaHTML(){
+  try{
+    const dia = (new Date().getDay() + 6) % 7;   /* 0 = lunes … 6 = domingo */
+    if(dia < 4) return "";
+    const items = semItems();
+    if(items.length < 4) return "";
+    const r = semDatos().semanas[semLunes()];
+    if(r && r.aprobado) return "";
+    return `<div class="card sem-tarjeta">
+      <div class="sem-ico" aria-hidden="true">📅</div>
+      <div><b>Repaso de la semana</b>
+        <p class="muted">${items.length} cosas de esta semana${items.some(i => i.arrastra) ? ", con las que fallaste la anterior" : ""}.
+        ${r ? `Último test: ${r.nota}%. Te falta poco.` : "Practícalas y haz el test."}</p></div>
+      <button class="btn btn--p" data-sem-abre>Ir →</button>
+    </div>`;
+  }catch(e){ return ""; }
+}
+document.addEventListener("click", e => {
+  if(!e.target.closest("[data-sem-abre]")) return;
+  go("repaso");
+  setTimeout(() => {
+    const c = document.getElementById("semCaja");
+    if(c){ if(typeof abreBloquesDe === "function") abreBloquesDe(c); c.scrollIntoView({block: "start", behavior: pocoMovimiento() ? "auto" : "smooth"}); }
+  }, 120);
+});
+
+/* ── el bloque en Repaso ─────────────────────────────────── */
+function semanaHTML(){
+  const lunes = semLunes(), items = semItems(lunes);
+  const d = semDatos(), r = d.semanas[lunes];
+  const nuevas = items.filter(i => !i.arrastra).length, arr = items.filter(i => i.arrastra).length;
+  const fmt = iso => new Date(iso + "T12:00:00").toLocaleDateString("es", {day: "numeric", month: "short"});
+  const hist = Object.keys(d.semanas).sort().reverse().slice(0, 6);
+  return `<h2 class="sec" id="semTit">Tu semana</h2>
+  <p class="sec-note">Lo que empezaste esta semana (del ${fmt(lunes)} al ${fmt(semFin(lunes))}), para practicarlo dando
+  vueltas y hacer un test corto al final. Lo que falles en el test pasa a la semana siguiente.</p>
+  <div class="card sem" id="semCaja">
+    ${items.length < 4 ? `<p class="muted">Aún hay poco de esta semana (${items.length}). Estudia unas cuantas palabras o frases y aparecerán aquí.</p>` : `
+    <div class="sem-cuenta"><b>${items.length}</b> para repasar · ${nuevas} de esta semana${arr ? ` · <span class="sem-arr">${arr} de la anterior que fallaste</span>` : ""}</div>
+    <div class="sem-chips">${items.slice(0, 40).map(i =>
+      `<span class="sem-chip th ${i.arrastra ? "sem-chip--arr" : ""}" lang="${esc(LANG.voz)}">${esc(i.k)}</span>`).join("")}${items.length > 40 ? `<span class="muted">…</span>` : ""}</div>
+    ${r ? `<p class="sem-ult">Test de esta semana: <b class="${r.aprobado ? "sem-ok" : "sem-mal"}">${r.nota}%</b> ${r.aprobado ? "— aprobado ✓" : `— para aprobar hace falta el ${SEM_APRUEBA} %`}</p>` : ""}
+    <div class="row sem-botones">
+      <button class="btn" data-sem="practica">🔁 Practicar dando vueltas</button>
+      <button class="btn btn--p" data-sem="test">📝 Hacer el test</button>
+    </div>
+    <div id="semMotor"></div>`}
+    ${hist.length ? `<div class="sem-hist"><div class="sem-hist-tit">Semanas anteriores</div>${hist.map(l => { const h = d.semanas[l];
+      return `<div class="sem-hist-f"><span>${fmt(l)}</span><b class="${h.aprobado ? "sem-ok" : "sem-mal"}">${h.nota}%</b><span class="muted">${h.aprobado ? "aprobado" : (h.fallos || 0) + " pasaron a la siguiente"}</span></div>`; }).join("")}</div>` : ""}
+  </div>`;
+}
+
+/* ── las preguntas: en las dos direcciones, y de oído ───── */
+function semPregunta(it){
+  const base = it.t.pregunta(it.x);
+  /* en las palabras, a veces al revés (del español al idioma) o solo de oído */
+  if(it.t.k === "palabra"){
+    const v = it.x, r = Math.random();
+    const otras = shuffle(VOCAB.filter(x => x[2] !== v[2])).slice(0, 3);
+    if(r < 0.35){
+      return {tema: "vocab-th", clave: v[0],
+        prompt: `<div style="text-align:center;font-size:52px;line-height:1.2">${dibujo(v)}</div>
+          <div style="text-align:center;font-size:22px;font-weight:600">${esc(v[2])}</div>`,
+        question: "¿Cómo se dice?",
+        options: [{label: `<span class="th">${esc(v[0])}</span>`, ok: true, clave: v[0]},
+                  ...otras.map(x => ({label: `<span class="th">${esc(x[0])}</span>`, ok: false, clave: x[0]}))],
+        oir: v[0], decir: v[0], after: `${v[0]} · ${v[1]}`};
+    }
+    if(r < 0.55 && !S.mudo){
+      return {tema: "listen", clave: v[0], auto: v[0],
+        prompt: `<div class="row" style="justify-content:center;margin:10px 0">${sayBtn(v[0], v[1])}
+          <span class="muted" style="font-size:13px">Escúchala otra vez si hace falta</span></div>`,
+        question: "¿Qué has oído?",
+        options: [{label: esc(v[2]), ok: true, clave: v[0]}, ...otras.map(x => ({label: esc(x[2]), ok: false, clave: x[0]}))],
+        decir: v[0], after: `${v[0]} · ${v[1]}`};
+    }
+  }
+  return base;
+}
+
+/* ── practicar dando vueltas ────────────────────────────── */
+function semPractica(caja, items){
+  /* una vuelta entera barajada; lo fallado vuelve a entrar dos puestos más allá */
+  let cola = shuffle(items.slice()).sort((a, b) => b.flojo - a.flojo);
+  const total = Math.min(30, Math.max(10, items.length * 2));
+  let actual = null;
+  quizEngine(caja, total, () => {
+    if(!cola.length) cola = shuffle(items.slice());
+    actual = cola.shift();
+    const q = semPregunta(actual);
+    const it = actual;
+    q.alAcertar = (root, ok) => {
+      it.t.marca(it.x, ok);
+      if(!ok) cola.splice(Math.min(2, cola.length), 0, it);
+    };
+    return q;
+  }, () => {
+    const b = document.createElement("p");
+    b.className = "muted"; b.style.textAlign = "center";
+    b.textContent = "¿Lista para el test? Pulsa «Hacer el test» arriba.";
+    caja.appendChild(b);
+  });
+}
+
+/* ── el test ────────────────────────────────────────────── */
+function semTest(caja, items){
+  const lunes = semLunes();
+  /* primero lo que arrastras, luego lo más flojo, luego al azar; como mucho 12 */
+  const n = Math.min(12, Math.max(6, items.length));
+  const orden = shuffle(items.slice()).sort((a, b) => (b.arrastra - a.arrastra) || (b.flojo - a.flojo));
+  const elegidas = shuffle(orden.slice(0, Math.min(n, orden.length)));
+  while(elegidas.length < n) elegidas.push(pick(items));   /* semanas cortas: alguna se repite */
+  let res = new Map();
+  let k = 0;
+  quizEngine(caja, n, () => {
+    /* «Otra tanda» del final vuelve a empezar: es otro intento del test */
+    if(k >= n){ k = 0; res = new Map(); const v = caja.querySelector(".sem-fin"); if(v) v.remove(); }
+    const it = elegidas[k++];
+    const q = semPregunta(it);
+    q.alAcertar = (root, ok) => {
+      const prev = res.get(it.k);
+      res.set(it.k, {it, ok: prev ? prev.ok && ok : ok});
+      it.t.marca(it.x, ok);
+    };
+    return q;
+  }, pc => {
+    const d = semDatos();
+    const mal = [...res.values()].filter(r => !r.ok), bien = [...res.values()].filter(r => r.ok);
+    const aprobado = pc >= SEM_APRUEBA;
+    /* lo acertado sale del arrastre; lo fallado entra (pase o no el test) */
+    bien.forEach(r => { delete d.arrastre[r.it.k]; });
+    mal.forEach(r => { d.arrastre[r.it.k] = lunes; });
+    const antes = d.semanas[lunes];
+    d.semanas[lunes] = {nota: Math.max(pc, antes ? antes.nota : 0), aprobado: aprobado || !!(antes && antes.aprobado),
+      fecha: hoyISO(), fallos: mal.length, intentos: (antes ? antes.intentos || 1 : 0) + 1};
+    save();
+    const extra = document.createElement("div");
+    extra.className = "sem-fin";
+    extra.innerHTML = aprobado
+      ? `<p><b>¡Semana aprobada!</b> ${mal.length ? `Las ${mal.length} que fallaste vuelven la semana que viene junto con lo nuevo.` : "Sin fallos."}</p>`
+      : `<p><b>Esta vez no llega al ${SEM_APRUEBA} %.</b> Las ${mal.length} que fallaste vuelven mañana al repaso y pasan a la semana
+         siguiente junto con lo nuevo. Puedes repetir el test cuando quieras.</p>
+         ${mal.length ? `<div class="sem-chips">${mal.map(r => `<span class="sem-chip sem-chip--arr th">${esc(r.it.k)}</span>`).join("")}</div>
+         <button class="btn btn--p" data-sem="fallos">🔁 Practicar solo las que fallé</button>` : ""}`;
+    caja.appendChild(extra);
+    if(aprobado && typeof celebra === "function") setTimeout(celebra, 400);
+  });
+}
+
+function semanaInicia(){
+  const caja = document.getElementById("semCaja");
+  if(!caja) return;
+  caja.addEventListener("click", e => {
+    const b = e.target.closest("[data-sem]");
+    if(!b) return;
+    const motor = document.getElementById("semMotor");
+    const items = semItems();
+    if(b.dataset.sem === "practica") semPractica(motor, items);
+    else if(b.dataset.sem === "test") semTest(motor, items);
+    else if(b.dataset.sem === "fallos"){
+      const lunes = semLunes();
+      const fall = items.filter(i => S.arrastre[i.k] === lunes);
+      semPractica(motor, fall.length >= 2 ? fall : items);
+    }
+    motor.scrollIntoView({block: "nearest", behavior: pocoMovimiento() ? "auto" : "smooth"});
+  });
+}
+
+(function(){
+  const st = document.createElement("style");
+  st.textContent = `
+.sem-tarjeta{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.sem-tarjeta p{margin:2px 0 0;font-size:13.5px}
+.sem-tarjeta .btn{margin-left:auto;flex-shrink:0}
+.sem-ico{font-size:30px}
+.sem-cuenta{font-size:14px;color:var(--ink-2);margin-bottom:8px}
+.sem-cuenta b{font:700 20px var(--disp);color:var(--ink)}
+.sem-arr{color:var(--gold);font-weight:600}
+.sem-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.sem-chip{border:1px solid var(--line-2);background:var(--surface-2);border-radius:999px;padding:3px 10px;font-size:15px}
+.sem-chip--arr{border-color:color-mix(in srgb,var(--gold) 60%,transparent);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.sem-botones{margin:12px 0;flex-wrap:wrap}
+.sem-ult{font-size:14px;margin:8px 0}
+.sem-ok{color:var(--ok)} .sem-mal{color:var(--bad)}
+.sem-fin{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14.5px}
+.sem-hist{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.sem-hist-tit{font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
+.sem-hist-f{display:flex;gap:12px;align-items:baseline;font-size:13.5px;padding:3px 0}
+.sem-hist-f b{font-family:var(--mono)}`;
+  document.head.appendChild(st);
+})();
 
 /* ══════════════════════════════════════════════════════════
    HOY Y TU SEMANA

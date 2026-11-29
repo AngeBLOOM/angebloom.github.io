@@ -1,5 +1,5 @@
-/* Kana no Michi — caché offline. Versión: japones-20261129-alln */
-const CACHE = "japones-20261129-alln";
+/* Kana no Michi — caché offline. Versión: japones-20261129-5w04 */
+const CACHE = "japones-20261129-5w04";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

@@ -18224,8 +18224,13 @@ function semanaInicia(){
 const PAPEL_ACTIVO = true;
 const PAPEL_DIA = 15;
 const PAPEL_SDK = "https://www.gstatic.com/firebasejs/12.5.0/";
-/* de mejor a peor: si uno no está disponible en la capa gratuita, el siguiente */
-const PAPEL_MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash"];
+/* De mejor a peor. La capa gratuita tiene un tope de peticiones al día POR
+   MODELO y para todo el proyecto (con gemini-3.6-flash, 20 al día): cuando
+   uno se agota (429) o no existe, se pasa al siguiente. Los «lite» tienen
+   más margen. (gemini-3.8-flash se deja fuera: en las pruebas se quedaba
+   colgado sin contestar.) */
+const PAPEL_MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+const PAPEL_ESPERA = 45000;   /* ms como mucho por llamada */
 
 const PAPEL = {modo: "copia", objetivo: "", ocupado: false};
 const papelPuede = () => (typeof accesoCompleto !== "function") || accesoCompleto();
@@ -18368,15 +18373,16 @@ async function papelIAJson(inst, temp, partes){
   let ultimo = null;
   for(let k = papelModelo; k < PAPEL_MODELOS.length; k++){
     try{
-      const r = await modelo(PAPEL_MODELOS[k], inst, temp).generateContent(partes);
+      const r = await Promise.race([modelo(PAPEL_MODELOS[k], inst, temp).generateContent(partes),
+        new Promise((_, mal) => setTimeout(() => mal(new Error("tiempo")), PAPEL_ESPERA))]);
       papelModelo = k;
       const t = r.response.text();
       const m = t.match(/\{[\s\S]*\}/);
       return JSON.parse(m ? m[0] : t);
     }catch(e){
       ultimo = e;
-      /* solo se prueba el siguiente modelo si este no existe o no está en la capa gratuita */
-      if(!/not found|404|not supported|is not available|no longer available|free tier|limit: 0/i.test(String(e && e.message))) break;
+      /* se prueba el siguiente modelo si este no existe, está agotado o no contesta */
+      if(!/not found|404|not supported|is not available|no longer available|429|quota|RESOURCE_EXHAUSTED|tiempo/i.test(String(e && e.message))) break;
     }
   }
   throw ultimo || new Error("ia");
@@ -18467,6 +18473,7 @@ async function papelManda(f){
     est.innerHTML = `<div class="voz-nada">${navigator.onLine === false ? "Para corregir la foto hace falta internet."
       : /quota|429|RESOURCE_EXHAUSTED|rate/i.test(m) ? papelError("tope-global")
       : /app.?check|403|PERMISSION_DENIED|API has not been used|disabled/i.test(m) ? "El corrector aún no está activado. Prueba más tarde."
+      : /tiempo/.test(m) ? "El corrector está tardando demasiado. Prueba otra vez en un rato."
       : "No se pudo corregir la foto. Prueba otra vez."}</div>`;
   }finally{ PAPEL.ocupado = false; }
 }

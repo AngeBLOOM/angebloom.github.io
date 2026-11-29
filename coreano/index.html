@@ -5629,6 +5629,7 @@ VIEWS.escritura = {
       ${TRAZO.map(([t,d]) => `<div class="card"><b>${t}</b><p class="muted" style="font-size:14px;margin-top:5px">${d}</p></div>`).join("")}
     </div>
 
+    ${typeof papelHTML === "function" ? papelHTML() : ""}
     <h2 class="sec">Cuaderno de trazado</h2>
     <p class="sec-note">Elige una letra, repásala encima del modelo con el ratón o el dedo, y luego intenta escribirla en el hueco de la derecha sin modelo. Con <b>▶ Ver cómo se forma</b> la letra se pinta sola siguiendo su forma, con un punto por delante: te enseña de dónde sale cada parte, no el orden exacto de los trazos a mano, que es lo que explican las reglas de aquí arriba.</p>
     <div class="row" style="margin-bottom:10px">
@@ -5671,6 +5672,7 @@ VIEWS.escritura = {
     </div>`;
   },
   init(){
+    if(typeof papelInicia === "function") papelInicia();
     const cv = $("#tCanvas"), ctx = cv.getContext("2d");
     let ghost = true;
     /* ¿caben las dos cajas, o es un móvil y hay que poner solo una? */
@@ -6575,9 +6577,11 @@ VIEWS.vocabulario = {
 
     <h2 class="sec">Todas las palabras</h2>
     <input type="search" id="vSearch" placeholder="${T("vocab_buscar","Buscar en español, " + idioma() + " o romanización…")}" style="margin-bottom:12px">
-    <div class="list" id="vList"></div>`;
+    <div class="list" id="vList"></div>
+    ${LANG.secciones.indexOf("escritura") < 0 && typeof papelHTML === "function" ? papelHTML() : ""}`;
   },
   init(){
+    if(LANG.secciones.indexOf("escritura") < 0 && typeof papelInicia === "function") papelInicia();
     const build = () => {
       const pool = VOCAB.filter(v => vCat === "todas" || v[3] === vCat);
       vQueue = ordenaTarjetas(pool);
@@ -18208,6 +18212,353 @@ function semanaInicia(){
 .sem-hist-tit{font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
 .sem-hist-f{display:flex;gap:12px;align-items:baseline;font-size:13.5px;padding:3px 0}
 .sem-hist-f b{font-family:var(--mono)}`;
+  document.head.appendChild(st);
+})();
+
+/* ══════════════════════════════════════════════════════════
+   ESCRIBE EN PAPEL Y TE CORRIJO
+   ══════════════════════════════════════════════════════════
+   Escribir en papel no es lo mismo que trazar en la pantalla: la mano
+   aprende la letra de verdad. Aquí la app te da algo para escribir (o te
+   lo dicta, sin verlo), lo escribes en un papel, le haces una foto y una
+   IA que ve imágenes (Claude) la lee, la compara letra a letra con lo que
+   tocaba y te dice qué mejorar.
+
+   La IA es Gemini, por Firebase AI Logic, en el mismo proyecto de Firebase
+   que Compañeros (CP_CFG, companeros.js), con la «Gemini Developer API»
+   en su capa gratuita: sin servidor propio y sin claves que guardar. El
+   SDK se carga solo al mandar la primera foto. Antes de mandarla, la foto
+   se reduce en el propio teléfono (lado mayor 1400 px, JPEG): basta para
+   leer la letra y tarda poco con datos móviles.
+
+   Es del curso completo (suscripción en la app, enlace de acceso en la
+   web), con PAPEL_DIA fotos al día por persona.
+
+   (corrector/worker.js es la otra forma de hacerlo, con Claude y un
+   servidor en Cloudflare; se quedó preparada pero sin usar.)
+
+   Va después de part3.js y antes de part4.js. */
+
+const PAPEL_ACTIVO = true;
+const PAPEL_DIA = 15;
+const PAPEL_SDK = "https://www.gstatic.com/firebasejs/12.5.0/";
+/* de mejor a peor: si uno no está disponible en la capa gratuita, el siguiente */
+const PAPEL_MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash"];
+
+const PAPEL = {modo: "copia", objetivo: "", ocupado: false};
+const papelPuede = () => (typeof accesoCompleto !== "function") || accesoCompleto();
+
+function papelOpciones(){
+  const ops = [];
+  try{ const d = typeof trazoDelDia === "function" && trazoDelDia(); if(d) ops.push({g: "✍️ La palabra del día", t: d.th, es: d.es || ""}); }catch(e){}
+  (typeof VOCAB !== "undefined" ? VOCAB : []).forEach(v => ops.push({g: "Palabras", t: v[0], es: v[2]}));
+  (typeof PHRASES !== "undefined" ? PHRASES : []).slice(0, 60).forEach(p => ops.push({g: "Frases cortas", t: renderPhrase(p[0]), es: ponHuecosEs(p[2])}));
+  return ops;
+}
+
+function papelHTML(){
+  if(!PAPEL_ACTIVO) return "";
+  const ops = papelOpciones();
+  if(!PAPEL.objetivo && ops[0]) PAPEL.objetivo = ops[0].t;
+  const grupos = [...new Set(ops.map(o => o.g))];
+  return `<h2 class="sec" id="papelTit">📷 Escribe en papel y te corrijo</h2>
+  <p class="sec-note">Escribir con lápiz fija las letras mucho mejor que la pantalla. Escríbelo en un papel, hazle una foto
+  y te digo letra a letra qué está bien y qué mejorar.</p>
+  <div class="card papel" id="papelCaja">
+    ${papelPuede() ? `
+    <label class="im-lab" for="papelSel">¿Qué vas a escribir?</label>
+    <select id="papelSel">${grupos.map(g => `<optgroup label="${esc(g)}">${ops.filter(o => o.g === g).map(o =>
+      `<option value="${esc(o.t)}" ${o.t === PAPEL.objetivo ? "selected" : ""}>${esc(o.t)}${o.es ? " · " + esc(o.es) : ""}</option>`).join("")}</optgroup>`).join("")}</select>
+    <div class="asp-seg papel-modo" role="group" aria-label="Cómo">
+      <button data-papel-modo="copia" aria-pressed="${PAPEL.modo === "copia"}">👀 Copiarlo</button>
+      <button data-papel-modo="dictado" aria-pressed="${PAPEL.modo === "dictado"}">👂 Dictado (sin verlo)</button>
+    </div>
+    <div class="papel-obj" id="papelObj"></div>
+    <ol class="papel-pasos">
+      <li>Escríbelo en un papel blanco, con letra grande y bolígrafo oscuro.</li>
+      <li>Haz la foto de cerca, con buena luz y sin sombra encima.</li>
+    </ol>
+    <label class="btn btn--p btn--lg papel-foto">📷 Hacer o elegir la foto
+      <input type="file" id="papelArchivo" accept="image/*" capture="environment" hidden></label>
+    <div id="papelEstado" aria-live="polite"></div>
+    <div id="papelRes"></div>`
+    : `<p>Corregir lo que escribes a mano es del <b>curso completo</b>.</p>
+       <button class="btn btn--p" data-go="hablar">Ver el curso completo</button>`}
+  </div>`;
+}
+
+function papelPintaObjetivo(){
+  const c = document.getElementById("papelObj");
+  if(!c) return;
+  const t = PAPEL.objetivo;
+  c.innerHTML = PAPEL.modo === "dictado"
+    ? `<div class="papel-dictado"><button class="btn" data-say="${esc(t)}">${svg("play")} Escúchalo</button>
+        <span class="muted">Escribe lo que oyes. La respuesta sale al corregir.</span></div>`
+    : `<div class="papel-grande th" lang="${esc(LANG.voz)}">${esc(t)}</div>
+       <div class="row" style="justify-content:center">${sayBtn(t, "")}</div>`;
+}
+
+function papelInicia(){
+  const caja = document.getElementById("papelCaja");
+  if(!caja || !document.getElementById("papelSel")) return;
+  papelPintaObjetivo();
+  document.getElementById("papelSel").addEventListener("change", e => {
+    PAPEL.objetivo = e.target.value; document.getElementById("papelRes").innerHTML = ""; papelPintaObjetivo();
+  });
+  caja.addEventListener("click", e => {
+    const m = e.target.closest("[data-papel-modo]");
+    if(m){
+      PAPEL.modo = m.dataset.papelModo;
+      caja.querySelectorAll("[data-papel-modo]").forEach(b => b.setAttribute("aria-pressed", b === m));
+      papelPintaObjetivo();
+      if(PAPEL.modo === "dictado") setTimeout(() => speak(PAPEL.objetivo), 150);
+    }
+    if(e.target.closest("[data-papel-otra]")) document.getElementById("papelArchivo").click();
+  });
+  document.getElementById("papelArchivo").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if(f) papelManda(f);
+  });
+}
+
+/* la foto, reducida en el propio teléfono */
+function papelReduce(f){
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1400, k = Math.min(1, MAX / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("imagen")); };
+    img.src = url;
+  });
+}
+
+/* Dos pasos, porque la IA tiende a leer lo que espera:
+   - si sabe qué tocaba escribir, rellena sola la marca que el estudiante
+     olvidó (probado con un saludo sin su marca de vocal encima: lo
+     leía completo);
+   - si no lo sabe, «corrige» hacia la palabra conocida más parecida
+     (probado cambiando una letra por otra parecida), aunque con la
+     palabra delante sí suele ver la letra cambiada.
+   Así que: 1) lectura a ciegas, carácter a carácter; 2) corrección con la
+   foto, lo que tocaba y esa lectura (que puede fallar: que la compruebe).
+   Cada pieza se queda con lo PEOR que vean la comparación de la lectura
+   con lo que tocaba (papelCompara) y la corrección. */
+function papelInstLee(){
+  return `Transcribe EXACTAMENTE lo que está escrito a mano en la foto (escritura de ${LANG.nombre.toLowerCase()}), carácter a carácter, sin corregir nada ni completar lo que creas que falta: si una marca encima o debajo no está en el papel, no la pongas; si una letra se parece a otra, pon la que de verdad se ve.
+Contesta solo JSON: {"caracteres": [un carácter por elemento, en orden, marcas incluidas, sin espacios], "dudas": "qué trazos no se distinguen bien, o vacío"}.
+Si la foto no se puede leer (borrosa, sin escritura, oscura, otra cosa): {"error": "ilegible", "consejos": ["cómo hacer mejor la foto"]}.`;
+}
+function papelInstCorrige(){
+  const idioma = LANG.nombre.toLowerCase();
+  return `Eres un profesor paciente de ${idioma} para hispanohablantes. Te llega la FOTO de algo que un estudiante ha escrito A MANO en papel, lo que tenía que escribir y lo que leyó en la foto una lectura automática hecha sin saber qué tocaba (puede equivocarse: compruébalo tú mirando la foto).
+Tu trabajo:
+1. Mira la foto con calma. Quien empieza olvida a menudo marcas pequeñas, cambia una letra por otra parecida o se salta una: no des nada por bueno porque «debería» estar. Para CADA pieza de lo que tenía que escribir, en orden (letra a letra en las escrituras con alfabeto; carácter en las que no; las marcas de tono, acentos y signos que van encima o debajo son piezas aparte), di si está bien, regular (se lee pero la forma hay que pulirla), mal (escrita como otra) o falta.
+2. Fíjate en la FORMA: proporciones, trazos que se cruzan o no llegan, bucles o cabezas que faltan o van hacia el lado que no es, letras que se confunden con otras, espacios, alineación con la línea.
+3. Da consejos CONCRETOS y amables, en español sencillo, a alguien que está empezando.
+Contesta SOLO con JSON:
+{"leido": "lo que de verdad pone en la foto", "nota": número de 0 a 100 (100 = se lee perfecto y con buena forma), "piezas": [{"t": "la pieza que tocaba", "estado": "bien" | "regular" | "mal" | "falta", "nota": "por qué, en pocas palabras (vacío si está bien)"}], "consejos": ["como mucho 3, del más importante al menos"], "resumen": "una frase honesta y de ánimo"}`;
+}
+let papelIA = null;
+async function papelCargaIA(){
+  if(papelIA) return papelIA;
+  const {initializeApp, getApps} = await import(PAPEL_SDK + "firebase-app.js");
+  const {getAI, getGenerativeModel, GoogleAIBackend} = await import(PAPEL_SDK + "firebase-ai.js");
+  /* una app con nombre propio: Compañeros usa la suya, de otra versión del SDK */
+  const app = getApps().find(a => a.name === "papel") || initializeApp(CP_CFG, "papel");
+  const ai = getAI(app, {backend: new GoogleAIBackend()});
+  papelIA = (nombre, inst, temp) => getGenerativeModel(ai, {model: nombre, systemInstruction: inst,
+    generationConfig: {responseMimeType: "application/json", temperature: temp}});
+  return papelIA;
+}
+let papelModelo = 0;   /* el primero de PAPEL_MODELOS que ha funcionado */
+async function papelIAJson(inst, temp, partes){
+  const modelo = await papelCargaIA();
+  let ultimo = null;
+  for(let k = papelModelo; k < PAPEL_MODELOS.length; k++){
+    try{
+      const r = await modelo(PAPEL_MODELOS[k], inst, temp).generateContent(partes);
+      papelModelo = k;
+      const t = r.response.text();
+      const m = t.match(/\{[\s\S]*\}/);
+      return JSON.parse(m ? m[0] : t);
+    }catch(e){
+      ultimo = e;
+      /* solo se prueba el siguiente modelo si este no existe o no está en la capa gratuita */
+      if(!/not found|404|not supported|is not available|no longer available|free tier|limit: 0/i.test(String(e && e.message))) break;
+    }
+  }
+  throw ultimo || new Error("ia");
+}
+/* piezas = code points sin espacios (las marcas combinantes, aparte) */
+const papelPiezas = t => [...String(t || "").normalize("NFC").replace(/\s+/g, "")];
+/* Alinea lo que tocaba con lo leído (LCS) y marca cada pieza que tocaba:
+   bien si está, mal si en su hueco hay otra cosa, falta si no hay nada. */
+function papelCompara(objetivo, leido){
+  const a = papelPiezas(objetivo), b = papelPiezas(leido);
+  const L = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
+  for(let i = a.length - 1; i >= 0; i--) for(let j = b.length - 1; j >= 0; j--)
+    L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const res = [];
+  let i = 0, j = 0, huecoA = [], huecoB = [];
+  const cierra = () => {
+    huecoA.forEach((t, k) => res.push(k < huecoB.length ? {t, estado: "mal", lee: huecoB[k]} : {t, estado: "falta"}));
+    huecoA = []; huecoB = [];
+  };
+  while(i < a.length || j < b.length){
+    if(i < a.length && j < b.length && a[i] === b[j]){ cierra(); res.push({t: a[i], estado: "bien"}); i++; j++; }
+    else if(j < b.length && (i >= a.length || L[i][j + 1] >= L[i + 1][j])){ huecoB.push(b[j]); j++; }
+    else { huecoA.push(a[i]); i++; }
+  }
+  cierra();
+  return res;
+}
+async function papelPregunta(img){
+  const foto = {inlineData: {mimeType: "image/jpeg", data: img.replace(/^data:image\/\w+;base64,/, "")}};
+  const lee = await papelIAJson(papelInstLee(), 0, [{text: "Transcribe la foto."}, foto]);
+  if(lee.error) return lee;
+  const leido = (Array.isArray(lee.caracteres) ? lee.caracteres.join("") : String(lee.leido || "")).replace(/\s+/g, "");
+  if(!leido) return {error: "ilegible"};
+  const obj = PAPEL.objetivo;
+  const texto = obj
+    ? `Tenía que escribir: «${obj}»${PAPEL.modo === "dictado" ? " (se lo dictaron: no lo veía)" : " (lo copiaba de la pantalla)"}.\nLa lectura automática leyó: «${leido}».`
+    : `No se sabe qué tenía que escribir. La lectura automática leyó: «${leido}». Toma como «lo que tenía que escribir» la forma correcta más probable de eso.`;
+  const d = await papelIAJson(papelInstCorrige(), 0.2, [{text: texto}, foto]);
+  d.leido_ia = d.leido; d.leido = leido;
+  if(!obj) return d;
+  /* las piezas y si coincide los decide la comparación; de la IA, la forma y las notas */
+  const cmp = papelCompara(obj, leido), ia = Array.isArray(d.piezas) ? d.piezas : [];
+  const GRAVE = {bien: 0, regular: 1, mal: 2, falta: 3};
+  let k = 0;
+  d.piezas = cmp.map(p => {
+    let j = k;
+    while(j < ia.length && ia[j].t !== p.t) j++;
+    const q = j < ia.length ? ia[j] : null;
+    if(q) k = j + 1;
+    const eq = q && GRAVE[q.estado] != null ? q.estado : "bien";
+    if(GRAVE[eq] >= GRAVE[p.estado]) return {t: p.t, estado: eq, nota: eq === "bien" ? "" : (q.nota || "")};
+    return {t: p.t, estado: p.estado, nota: (q && q.estado !== "bien" && q.nota) || (p.estado === "mal" ? `se lee ${p.lee}` : "no está en el papel")};
+  });
+  const errores = d.piezas.filter(p => p.estado === "mal" || p.estado === "falta").length;
+  /* lo que se lee: la lectura a ciegas, salvo que la corrección haya visto un fallo que esa lectura no recoge */
+  const leIA = papelPiezas(d.leido_ia).join("");
+  if(leIA && leIA !== papelPiezas(obj).join("") && papelPiezas(leido).join("") === papelPiezas(obj).join("")) d.leido = leIA;
+  d.coincide = errores === 0;
+  if(!d.coincide) d.nota = Math.min(+d.nota || 0, Math.max(30, 90 - 15 * Math.max(1, errores)));
+  if(lee.dudas) d.dudas = String(lee.dudas);
+  return d;
+}
+/* cuántas fotos llevas hoy */
+function papelCuenta(sumar){
+  const hoy = hoyISO();
+  if(!S.papel || S.papel.dia !== hoy) S.papel = {dia: hoy, n: 0};
+  if(sumar){ S.papel.n++; save(); }
+  return PAPEL_DIA - S.papel.n;
+}
+
+async function papelManda(f){
+  if(PAPEL.ocupado) return;
+  const est = document.getElementById("papelEstado"), res = document.getElementById("papelRes");
+  if(papelCuenta(false) <= 0){ est.innerHTML = `<div class="voz-nada">${papelError("limite", PAPEL_DIA)}</div>`; return; }
+  PAPEL.ocupado = true;
+  res.innerHTML = "";
+  est.innerHTML = `<div class="papel-espera"><i></i><span>Leyendo tu letra…</span></div>`;
+  try{
+    const img = await papelReduce(f);
+    est.querySelector(".papel-espera").insertAdjacentHTML("afterbegin", `<img class="papel-mini" src="${img}" alt="Tu foto">`);
+    const d = await papelPregunta(img);
+    est.innerHTML = "";
+    const quedan = papelCuenta(true);
+    papelPinta(d || {}, img, quedan);
+  }catch(e){
+    const m = String(e && e.message || e);
+    console.error("papel: " + m);
+    est.innerHTML = `<div class="voz-nada">${navigator.onLine === false ? "Para corregir la foto hace falta internet."
+      : /quota|429|RESOURCE_EXHAUSTED|rate/i.test(m) ? papelError("tope-global")
+      : /app.?check|403|PERMISSION_DENIED|API has not been used|disabled/i.test(m) ? "El corrector aún no está activado. Prueba más tarde."
+      : "No se pudo corregir la foto. Prueba otra vez."}</div>`;
+  }finally{ PAPEL.ocupado = false; }
+}
+const papelError = (e, n) => ({
+  "limite": `Ya has corregido las ${n || ""} fotos de hoy. Mañana más.`,
+  "tope-global": "Ahora mismo el corrector está saturado. Prueba en un rato.",
+  "foto-grande": "La foto es demasiado grande. Prueba con otra.",
+  "sin-foto": "No ha llegado la foto. Prueba otra vez."
+}[e] || "El corrector no ha podido leerla ahora. Prueba otra vez en un rato.");
+
+function papelPinta(d, img, quedan){
+  const res = document.getElementById("papelRes");
+  if(d.error === "ilegible"){
+    res.innerHTML = `<div class="papel-r"><img class="papel-foto-r" src="${img}" alt="Tu foto">
+      <p><b>No se lee bien la foto.</b></p>
+      <ul class="im-consejos">${(d.consejos || ["Haz la foto más de cerca y con más luz."]).map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+      <button class="btn btn--p" data-papel-otra>📷 Otra foto</button></div>`;
+    return;
+  }
+  const nota = Math.max(0, Math.min(100, Math.round(+d.nota || 0)));
+  const [nv, nvTxt] = typeof imNivel === "function" ? imNivel(nota) : ["", ""];
+  const piezas = Array.isArray(d.piezas) ? d.piezas : [];
+  res.innerHTML = `<div class="papel-r">
+    <div class="im-nota im-nota--${nv}" role="status"><b>${nota}</b><span>/100</span><em>${esc(nvTxt)}</em></div>
+    <div class="papel-comp">
+      <img class="papel-foto-r" src="${img}" alt="Tu foto">
+      <div>
+        <div class="papel-lin"><span class="muted">Tocaba</span><b class="th" lang="${esc(LANG.voz)}">${esc(PAPEL.objetivo)}</b></div>
+        <div class="papel-lin"><span class="muted">Se lee</span><b class="th" lang="${esc(LANG.voz)}">${esc(d.leido || "—")}</b></div>
+      </div>
+    </div>
+    ${piezas.length ? `<div class="papel-piezas">${piezas.map(p => `<span class="papel-p papel-p--${esc(p.estado || "bien")}" title="${esc(p.nota || "")}">
+      <b class="th" lang="${esc(LANG.voz)}">${esc(/^\p{M}+$/u.test(p.t || "") ? "\u25CC" + p.t : (p.t || ""))}</b>${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>`).join("")}</div>` : ""}
+    ${(d.consejos || []).length ? `<h3 class="im-int-tit">Qué mejorar</h3><ul class="im-consejos">${d.consejos.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
+    ${d.resumen ? `<p class="papel-resumen">${esc(d.resumen)}</p>` : ""}
+    ${d.dudas ? `<p class="muted papel-dudas">No se distingue bien: ${esc(d.dudas)}</p>` : ""}
+    <div class="row" style="justify-content:center;flex-wrap:wrap">
+      <button class="btn btn--p" data-papel-otra>📷 Otra foto</button>
+      <button class="btn" data-say="${esc(PAPEL.objetivo)}">${svg("play")} Escucharlo</button>
+    </div>
+    ${quedan != null ? `<p class="muted papel-quedan">Te quedan ${esc(quedan)} correcciones hoy.</p>` : ""}
+  </div>`;
+  ganaXP(nota >= 75 ? 15 : 8); touchStreak();
+  setTimeout(() => res.scrollIntoView({block: "nearest", behavior: pocoMovimiento() ? "auto" : "smooth"}), 30);
+}
+
+(function(){
+  const st = document.createElement("style");
+  st.textContent = `
+.papel select{width:100%;padding:9px 10px;border-radius:10px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;margin-bottom:10px}
+.papel-modo{margin:4px 0 10px}
+.papel-grande{font-size:46px;text-align:center;line-height:1.3;margin:6px 0}
+.papel-dictado{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.papel-pasos{font-size:14px;color:var(--ink-2);margin:10px 0 14px;padding-left:20px}
+.papel-foto{display:flex;justify-content:center;cursor:pointer}
+.papel-espera{display:flex;gap:12px;align-items:center;margin-top:14px;color:var(--ink-2)}
+.papel-espera i{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line-2);border-top-color:var(--brand);animation:papelGira .8s linear infinite}
+@keyframes papelGira{to{transform:rotate(360deg)}}
+.papel-mini{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.papel-r{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.papel-comp{display:flex;gap:14px;align-items:center;margin:12px 0}
+.papel-foto-r{width:110px;max-height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--line-2)}
+.papel-lin{display:flex;flex-direction:column;margin-bottom:8px}
+.papel-lin b{font-size:26px;line-height:1.3}
+.papel-piezas{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.papel-p{display:flex;flex-direction:column;align-items:center;min-width:46px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line-2)}
+.papel-p b{font-size:26px}
+.papel-p small{font-size:11px;max-width:120px;text-align:center;color:var(--ink-2)}
+.papel-p--bien{border-color:color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.papel-p--regular{border-color:color-mix(in srgb,var(--gold) 60%,transparent);background:color-mix(in srgb,var(--gold) 12%,transparent)}
+.papel-p--mal,.papel-p--falta{border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.papel-p--falta b{opacity:.5}
+.papel-resumen{font-style:italic;color:var(--ink-2);margin:10px 0}
+.papel-quedan{text-align:center;font-size:12.5px}`;
   document.head.appendChild(st);
 })();
 

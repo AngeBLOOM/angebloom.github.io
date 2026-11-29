@@ -1,5 +1,5 @@
-/* Hua Jai Thai — caché offline. Versión: tailandes-20261129-rwzy */
-const CACHE = "tailandes-20261129-rwzy";
+/* Hua Jai Thai — caché offline. Versión: tailandes-20261129-aj4b */
+const CACHE = "tailandes-20261129-aj4b";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

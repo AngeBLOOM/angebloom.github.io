@@ -5470,6 +5470,8 @@ VIEWS.sonidos = {
         ${sayBtn(w, rom)}</div>`).join("")}
     </div>
 
+    ${typeof pcSeccionHTML === "function" ? pcSeccionHTML() : ""}
+
     <h2 class="sec">${T("pares_titulo","Pares mínimos")} <span class="th">${T("pares_th","")}</span></h2>
     <p class="sec-note">Dos o tres palabras casi idénticas. Escúchalas seguidas, luego tapa la pantalla y adivina.</p>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
@@ -8050,7 +8052,7 @@ const DIBUJO_PALABRAS = {
   tortuga:"🐢", trabajo:"💼", caminar:"🚶", billete:"🎫", ciudad:"🏙️",
   cuenta:"🧾", "película":"🎬", pregunta:"❓", respuesta:"💬",
   "televisión":"📺", libro:"📖", recuerdo:"🎁", regalo:"🎁", entrada:"🎫",
-  "periódico":"📰", tonto:"🤪", valor:"💰", nueve:"9️⃣", siete:"7️⃣", cuatro:"4️⃣"
+  "periódico":"📰", tonto:"🤪", valor:"💰", fantasma:"👻", madera:"🪵", nuevo:"✨", nueve:"9️⃣", siete:"7️⃣", cuatro:"4️⃣"
 };
 const DIBUJO_CATEGORIA = {
   saludos:"👋", personas:"🧑", comida:"🍽️", viajar:"🧳", compras:"🛍️",
@@ -17475,6 +17477,378 @@ document.addEventListener("click", ev => {
 })();
 
 /* ══════════════════════════════════════════════════════════
+   SUENAN CASI IGUAL · oír y decir las palabras que se confunden
+   ══════════════════════════════════════════════════════════
+   «Año», «hermano mayor» y «fantasma» suenan, a un oído español, las
+   tres a «pi». No lo son: cambia el tono, y a veces el soplo de la
+   consonante. Mientras cada una se aprende en su lección, por separado,
+   nunca se oyen juntas y la diferencia no se llega a notar.
+
+   Aquí:
+     · Los grupos se encuentran solos, en todo el curso: palabras cuya
+       romanización es la misma quitando los tonos, el soplo (ph → p) y
+       lo largo de las vocales. Igual en los siete cursos: donde no hay
+       tonos salen los pares de vocal larga o consonante doble.
+       Lo que el vocabulario no trae para completar un grupo va en el
+       paquete (PARECIDAS), y los pares mínimos (PAIRS) entran tal cual.
+     · Se dice qué cambia entre ellas, palabra por palabra.
+     · Oído: suena una y eliges cuál; si fallas, las oyes seguidas.
+     · Voz: dices cada una; el reconocedor dice qué palabra ha entendido
+       (si entiende la hermana, es que el tono no era) y se dibuja tu
+       melodía sobre la del modelo.
+
+   Sale en la lección (ruta.js) donde aparece alguna de esas palabras, y
+   todos los grupos juntos en Sonidos.
+
+   Va después de imita.js (usa imEscucha, imModelo, imMelodia e
+   imCurvasSVG), de voz.js y de oido.js. */
+
+const PC_MAX = 5;           /* palabras por grupo, como mucho */
+const PC_OIDO = 8;          /* preguntas en la prueba de oído */
+
+/* la «forma» de una romanización: sin tonos, sin soplo y sin alargar */
+function pcClave(rom){
+  return String(rom || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[\s\-·.'’]/g, "").replace(/(p|t|k|c)h/g, "$1").replace(/(.)\1+/g, "$1");
+}
+const pcRomExacta = rom => String(rom || "").toLowerCase().normalize("NFC").replace(/[\s\-·.'’]/g, "");
+
+let pcCache = null;
+function pcGrupos(){
+  if(pcCache) return pcCache;
+  const porClave = new Map(), todas = new Map();
+  const mete = (th, rom, es, cat) => {
+    th = String(th || "").trim();
+    if(!th || !rom || /[\/(]/.test(th) || /[{}]/.test(rom)) return;
+    const w = todas.get(th) || {th, rom: String(rom), es: String(es || ""), cat: cat || ""};
+    todas.set(th, w);
+    const k = pcClave(rom);
+    if(!k) return;
+    const g = porClave.get(k) || [];
+    if(!g.includes(w)) g.push(w);
+    porClave.set(k, g);
+  };
+  try{ VOCAB.forEach(v => mete(v[0], v[1], v[2], v[3])); }catch(e){}
+  try{ PARECIDAS.forEach(v => mete(v[0], v[1], v[2], v[3])); }catch(e){}
+  try{ CUERPO.forEach(c => mete(c[1], c[2], c[3], "cuerpo")); }catch(e){}
+  try{ PAIRS.forEach(p => (p[2] || []).forEach(w => mete(w[0], w[1], w[2]))); }catch(e){}
+  try{ TONE_DEMO.forEach(d => mete(d.th, d.rom, d.es)); }catch(e){}
+  /* dos que se dicen exactamente igual no se pueden distinguir de oído:
+     se queda la primera */
+  const limpia = g => {
+    const vistas = new Set(), out = [];
+    g.forEach(w => { const r = pcRomExacta(w.rom); if(!vistas.has(r)){ vistas.add(r); out.push(w); } });
+    return out.slice(0, PC_MAX);
+  };
+  const grupos = [], ids = new Set();
+  const anade = (ws, titulo, nota) => {
+    ws = limpia(ws);
+    if(ws.length < 2) return;
+    const id = ws.map(w => w.th).sort().join("|");
+    if(ids.has(id)) return;
+    /* un par del curso que ya está entero dentro de otro grupo no se repite */
+    if(titulo && grupos.some(o => ws.every(w => o.ws.includes(w)))) return;
+    ids.add(id);
+    grupos.push({id, ws, titulo, nota});
+  };
+  porClave.forEach(g => anade(g));
+  /* los pares mínimos del curso que no han salido ya (finales, por ejemplo) */
+  try{ PAIRS.forEach(p => anade((p[2] || []).map(w => todas.get(w[0])).filter(Boolean), p[0], p[1])); }catch(e){}
+  grupos.forEach((g, i) => { g.n = i; });
+  return (pcCache = grupos);
+}
+const pcGrupo = id => pcGrupos().find(g => g.id === id);
+/* los grupos donde está alguna de estas palabras */
+function pcGruposDe(ths){
+  const set = new Set(ths);
+  return pcGrupos().filter(g => g.ws.some(w => set.has(w.th)));
+}
+
+/* ── qué cambia entre ellas ──────────────────────────────── */
+const pcBase = rom => String(rom || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const pcSopla = rom => /(^|[\s\-])(p|t|k|c)h/.test(pcBase(rom));
+const pcLarga = rom => /([aeiouɛɔʉə])\1/.test(pcBase(rom)) ||
+  (!hayTonos() && /̄/.test(String(rom).normalize("NFD")));
+const pcDoble = rom => /([bcdfgjklmnpqrstvz])\1/.test(pcBase(rom));
+const pcTono = w => hayTonos() ? tonoDeSilaba(w.rom) : null;
+function pcRasgos(g){
+  const varia = f => { const v = g.ws.map(f); return v.some(x => x !== v[0]); };
+  return {sopla: varia(w => pcSopla(w.rom)), larga: varia(w => pcLarga(w.rom)),
+          doble: varia(w => pcDoble(w.rom)), tono: varia(w => pcTono(w))};
+}
+/* cómo se dice esta, en lo que la diferencia de las otras */
+function pcComo(w, g){
+  const r = pcRasgos(g), t = pcTono(w), p = [];
+  if(r.sopla) p.push(pcSopla(w.rom) ? "con soplo" : "sin soplo");
+  if(r.doble) p.push(pcDoble(w.rom) ? "consonante doble" : "consonante simple");
+  if(r.larga) p.push(pcLarga(w.rom) ? "vocal larga" : "vocal corta");
+  if(r.tono && t && TONES[t]) p.push("tono " + TONES[t].es);
+  return p.join(" · ");
+}
+function pcQueCambia(g){
+  const r = pcRasgos(g), q = [];
+  if(r.tono) q.push("el tono");
+  if(r.sopla) q.push("el soplo de la consonante");
+  if(r.doble) q.push("la consonante doble");
+  if(r.larga) q.push("lo larga que es la vocal");
+  if(!q.length) return g.nota || "Se parecen mucho: escúchalas seguidas.";
+  return "Solo cambia " + (q.length > 1 ? q.slice(0, -1).join(", ") + " y " + q[q.length - 1] : q[0]) + ".";
+}
+/* el consejo cuando se ha entendido la otra */
+function pcConsejo(w, otra, g){
+  const p = [];
+  if(pcSopla(w.rom) !== pcSopla(otra.rom))
+    p.push(pcSopla(w.rom) ? "suelta aire con la consonante (pon la mano delante de la boca: tiene que notarse)"
+                          : "no sueltes aire con la consonante: más seca, como una «p» o «t» españolas muy suaves");
+  if(pcLarga(w.rom) !== pcLarga(otra.rom)) p.push(pcLarga(w.rom) ? "alarga la vocal" : "corta la vocal");
+  if(pcDoble(w.rom) !== pcDoble(otra.rom)) p.push(pcDoble(w.rom) ? "haz una pausita antes de la consonante" : "no te pares antes de la consonante");
+  const t = pcTono(w), t2 = pcTono(otra);
+  if(t && t2 && t !== t2 && TONES[t]){
+    const d = String(TONES[t].desc || "").trim().replace(/\.+$/, "");
+    p.push("tono " + TONES[t].es + (d ? " (" + d.charAt(0).toLowerCase() + d.slice(1) + ")" : ""));
+  }
+  return p.length ? "Para «" + w.es + "»: " + p.join("; ") + "." : "";
+}
+
+/* ── el dibujo de cada palabra ───────────────────────────── */
+function pcDib(w){
+  try{ return typeof dibujo === "function" ? dibujo([w.th, w.rom, w.es, w.cat]) : "✨"; }catch(e){ return "✨"; }
+}
+
+/* ── la tarjeta ───────────────────────────────────────────── */
+function pcEstado(id){
+  if(!S.parecidas || typeof S.parecidas !== "object") S.parecidas = {};
+  const l = S.parecidas[LANG.id] || (S.parecidas[LANG.id] = {});
+  return l[id] || (l[id] = {oido: null, voz: {}});
+}
+function pcTarjetaHTML(g){
+  const e = pcEstado(g.id), dichas = g.ws.filter(w => e.voz[w.th]).length;
+  return `<div class="pc card" data-pc-id="${esc(g.id)}">
+    <div class="pc-cab"><b>${g.titulo ? esc(g.titulo) : "Suenan casi igual"}</b>
+      <span>${esc(pcQueCambia(g))} Toca cada una para oírla.</span></div>
+    <div class="pc-fila">${g.ws.map((w, i) => { const t = pcTono(w); return `
+      <button class="pc-p ${claseTono(t)}" data-say="${esc(w.th)}" data-pc-i="${i}">
+        <span class="pc-dib" aria-hidden="true">${pcDib(w)}</span>
+        <b class="th">${esc(w.th)}</b>
+        <i class="rom">${esc(w.rom)}</i>${miniTono(t)}
+        <em>${esc(w.es)}</em>
+        <small>${esc(pcComo(w, g))}</small>
+      </button>`; }).join("")}</div>
+    <div class="pc-botones">
+      <button class="btn btn--s" data-pc-seguidas>${svg("play")} Una detrás de otra</button>
+      ${S.mudo ? "" : `<button class="btn btn--s btn--p" data-pc-oido>👂 ¿Cuál oyes?</button>`}
+      ${HAY_MICRO ? `<button class="btn btn--s btn--p" data-pc-voz>${svg("mic")} Dilas tú</button>` : ""}
+    </div>
+    <div class="pc-marcas">${e.oido != null ? `<span>Oído: mejor marca ${e.oido} %</span>` : ""}
+      ${dichas ? `<span>Voz: ${dichas} de ${g.ws.length} entendidas</span>` : ""}</div>
+    <div class="pc-zona" aria-live="polite"></div>
+  </div>`;
+}
+
+/* el paso de la lección: los grupos de sus palabras */
+function pcLeccionHTML(ths, n){
+  const gs = pcGruposDe(ths).slice(0, 3);
+  if(!gs.length) return "";
+  return `<h3 class="ruta-paso"><span>${n}</span> ¡Ojo, suenan casi igual!</h3>
+    <p class="sec-note">Alguna palabra de esta lección se confunde con otras del curso. Óyelas juntas, adivina cuál suena y dilas tú hasta que se te entienda cada una.</p>
+    ${gs.map(pcTarjetaHTML).join("")}`;
+}
+/* todas, para Sonidos */
+function pcSeccionHTML(){
+  const gs = pcGrupos();
+  if(!gs.length) return "";
+  return `<h2 class="sec">Suenan casi igual</h2>
+    <p class="sec-note">Las palabras del curso que más se confunden, en grupos. Óyelas juntas, adivina cuál suena y dilas tú.</p>
+    ${gs.map(pcTarjetaHTML).join("")}`;
+}
+
+/* ── oírlas seguidas ─────────────────────────────────────── */
+function pcSeguidas(caja, g){
+  const sel = `[data-pc-id="${CSS.escape(g.id)}"] .pc-fila .pc-p`;
+  lecDiSeguido(g.ws.map((w, i) => ({texto: w.th, marcar: [i], entera: true})), sel);
+}
+
+/* ── oído: ¿cuál has oído? ───────────────────────────────── */
+function pcOido(caja, g){
+  const zona = caja.querySelector(".pc-zona");
+  zona.innerHTML = `<div class="pc-quiz"></div>`;
+  let previa = null;
+  quizEngine(zona.firstChild, PC_OIDO, () => {
+    let w;
+    do { w = pick(g.ws); } while(g.ws.length > 2 && w === previa && Math.random() < 0.7);
+    previa = w;
+    const set = g.ws.map(x => [x.th, x.rom, x.es]);
+    return {
+      auto: w.th,
+      prompt: `<div class="row" style="justify-content:center"><button class="btn btn--p" data-say="${esc(w.th)}">${svg("play")} Escuchar de nuevo</button></div>`,
+      question: "¿Cuál has oído?",
+      options: shuffle(g.ws).map(x => ({ok: x === w,
+        label: `<span class="pc-op-dib" aria-hidden="true">${pcDib(x)}</span><span class="pc-op-es">${esc(x.es)}</span><span class="th">${esc(x.th)}</span><span class="rom">${esc(x.rom)}</span>`})),
+      after: esc(w.es) + " — " + esc(pcComo(w, g)),
+      alAcertar: (root, ok) => setTimeout(() => {
+        cmpPalabras = set;
+        const fb = root.querySelector("#qFb");
+        if(fb && !ok && !fb.querySelector(".cmp")) fb.insertAdjacentHTML("beforeend", comparaHTML(set));
+      }, 0)
+    };
+  }, pc => {
+    const e = pcEstado(g.id);
+    e.oido = Math.max(pc, e.oido || 0);
+    save();
+    pcMarcas(caja, g);
+  });
+}
+
+/* ── voz: dilas tú ───────────────────────────────────────── */
+const PCV = {ocupado: false};
+function pcVoz(caja, g, i){
+  const zona = caja.querySelector(".pc-zona");
+  const w = g.ws[i % g.ws.length], t = pcTono(w);
+  zona.innerHTML = `<div class="pc-voz" data-pc-v="${i % g.ws.length}">
+    <p class="pc-pide">Di <b>«${esc(w.es)}»</b> <span class="muted">(${(i % g.ws.length) + 1} de ${g.ws.length})</span></p>
+    <div class="pc-modelo ${claseTono(t)}"><span class="pc-dib" aria-hidden="true">${pcDib(w)}</span>
+      <b class="th">${esc(w.th)}</b><i class="rom">${esc(w.rom)}</i>${miniTono(t)}
+      <small>${esc(pcComo(w, g))}</small></div>
+    <div class="row" style="justify-content:center;margin:10px 0 4px">
+      <button class="btn" data-say="${esc(w.th)}">${svg("play")} Oír el modelo</button>
+      <button class="btn btn--p" data-pc-grabar>${svg("mic")} Grabarme</button>
+    </div>
+    <div class="pc-salida"></div>
+  </div>`;
+}
+/* ¿cuál de las del grupo ha entendido el reconocedor? */
+function pcEntendida(alts, g, w){
+  const norm = s => String(s || "").normalize("NFC").replace(/[\s\p{P}]/gu, "").toLowerCase();
+  const a = (alts || []).map(norm).filter(Boolean);
+  if(!a.length) return null;
+  const esta = x => a.some(s => s === norm(x.th));
+  const contiene = x => a.some(s => s.includes(norm(x.th)));
+  /* primero lo exacto (la palabra sola), luego dentro de algo más largo;
+     y la más larga antes, para no encontrar una palabra corta dentro de
+     otra más larga del mismo grupo */
+  const orden = g.ws.slice().sort((x, y) => norm(y.th).length - norm(x.th).length);
+  return orden.find(esta) || (contiene(w) ? w : orden.find(contiene)) || {ninguna: true, dicho: (alts || [])[0]};
+}
+function pcGraba(caja, g){
+  const v = caja.querySelector(".pc-voz");
+  if(!v) return;
+  const btn = v.querySelector("[data-pc-grabar]"), salida = v.querySelector(".pc-salida");
+  if(PCV.ocupado){ if(vozParar) vozParar(); return; }
+  const w = g.ws[+v.dataset.pcV];
+  const conRecon = HAY_RECON() && navigator.onLine !== false;
+  const textoBtn = btn.innerHTML;
+  PCV.ocupado = true;
+  btn.innerHTML = `${svg("stop")} Parar`;
+  salida.innerHTML = `<div class="voz-oyendo"><i></i><span>Te escucho… di «${esc(w.es)}».</span></div>`;
+  const barra = salida.querySelector("i"), rotulo = salida.querySelector("span");
+  const modelo = imModelo(w.th);
+  let escucha = null;
+  const vuelve = () => { PCV.ocupado = false; btn.innerHTML = textoBtn; };
+  vozGraba(5, (k, m, fase) => {
+    if(barra) barra.style.width = Math.round(k * 100) + "%";
+    if(rotulo && fase === "voz" && !rotulo.dataset.va){ rotulo.dataset.va = 1; rotulo.textContent = "Grabando…"; }
+  }, {esperaVoz: true, silencioFin: 700, esperaMax: 8000,
+      alAbrir: () => { if(conRecon) escucha = imEscucha(LANG.voz, null,
+        () => setTimeout(() => { if(PCV.ocupado && vozParar) vozParar(); }, 250)); }
+  }).then(async marcos => {
+    if(escucha) escucha.para();
+    salida.innerHTML = `<span class="muted">Comparando…</span>`;
+    const [mod, sr] = await Promise.all([modelo, escucha ? escucha.fin : Promise.resolve(null)]);
+    vuelve();
+    pcEvalua(caja, g, w, marcos, mod, sr, conRecon);
+  }).catch(e => {
+    console.error("parecidas: " + (e && e.name) + " / " + (e && e.message));
+    if(escucha) escucha.para();
+    vuelve();
+    salida.innerHTML = (e && e.name === "AbortError" && e.message === "cancelado") ? "" : `<div class="voz-nada">${vozPorQue(e)}</div>`;
+  });
+}
+function pcEvalua(caja, g, w, marcos, mod, sr, pidioRecon){
+  const v = caja.querySelector(".pc-voz"), salida = v && v.querySelector(".pc-salida");
+  if(!salida) return;
+  const curva = vozCurva(marcos);
+  const ent = sr && sr.alts ? pcEntendida(sr.alts, g, w) : null;
+  if(!curva && !ent){ salida.innerHTML = `<div class="voz-nada">No he oído la voz. Acércate al micrófono y prueba otra vez.</div>`; return; }
+  const mel = curva && mod && mod.curva ? imMelodia(curva, mod.curva) : null;
+  let veredicto;
+  if(ent && ent === w){
+    veredicto = `<div class="pc-ver pc-ver--bien">✓ Se te entiende: <b>«${esc(w.es)}»</b>.</div>`;
+    const e = pcEstado(g.id);
+    if(!e.voz[w.th]){ e.voz[w.th] = Date.now(); save(); ganaXP(10); }
+    touchStreak(); bump("decir");
+  } else if(ent && ent.th){
+    veredicto = `<div class="pc-ver pc-ver--mal">✗ Ha entendido <b>«${esc(ent.es)}»</b> <span class="th">${esc(ent.th)}</span>, no «${esc(w.es)}».
+      <p>${esc(pcConsejo(w, ent, g))}</p></div>`;
+  } else if(ent && ent.ninguna){
+    veredicto = `<div class="pc-ver">No ha entendido ninguna de las ${g.ws.length}${ent.dicho ? `: oyó «<span class="th">${esc(ent.dicho)}</span>»` : ""}. Dilo más despacio y claro.</div>`;
+  } else {
+    veredicto = `<div class="pc-ver"><span class="muted">${pidioRecon ? "El reconocedor no ha contestado esta vez" : "Aquí no hay reconocedor de voz"}: mira el dibujo de tu melodía.</span></div>`;
+  }
+  const juicio = curva && !mel ? vozJuicio(curva, piezasConTono(w.th, w.rom)) : "";
+  salida.innerHTML = `${veredicto}
+    ${curva ? imCurvasSVG(curva, mod && mod.curva) : ""}
+    ${mel ? `<p class="pc-mel">Melodía: <b>${mel.puntos}</b>/100 ${mel.puntos >= 75 ? "— se parece mucho a la del modelo" : mel.puntos >= 55 ? "— se parece, pero no del todo" : "— no hace lo mismo que la del modelo"}</p>` : ""}
+    ${juicio}
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button class="btn btn--s" data-pc-grabar>${svg("mic")} Otra vez</button>
+      <button class="btn btn--s btn--p" data-pc-sig>Siguiente →</button></div>`;
+  pcMarcas(caja, g);
+}
+function pcMarcas(caja, g){
+  const m = caja.querySelector(".pc-marcas");
+  if(!m) return;
+  const e = pcEstado(g.id), dichas = g.ws.filter(w => e.voz[w.th]).length;
+  m.innerHTML = `${e.oido != null ? `<span>Oído: mejor marca ${e.oido} %</span>` : ""}
+    ${dichas ? `<span>Voz: ${dichas} de ${g.ws.length} entendidas</span>` : ""}`;
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-pc-seguidas],[data-pc-oido],[data-pc-voz],[data-pc-grabar],[data-pc-sig]");
+  if(!b) return;
+  const caja = b.closest("[data-pc-id]"), g = caja && pcGrupo(caja.dataset.pcId);
+  if(!g) return;
+  if(b.hasAttribute("data-pc-seguidas")) pcSeguidas(caja, g);
+  else if(b.hasAttribute("data-pc-oido")) pcOido(caja, g);
+  else if(b.hasAttribute("data-pc-voz")) pcVoz(caja, g, 0);
+  else if(b.hasAttribute("data-pc-grabar")) pcGraba(caja, g);
+  else if(b.hasAttribute("data-pc-sig")){ const v = caja.querySelector(".pc-voz"); pcVoz(caja, g, (+(v && v.dataset.pcV) || 0) + 1); }
+});
+
+(function(){
+  const st = document.createElement("style");
+  st.textContent = `
+.pc{margin:12px 0}
+.pc-cab{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+.pc-cab span{font-size:13.5px;color:var(--ink-2)}
+.pc-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.pc-p{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+.pc-p.suena{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 25%,transparent)}
+.pc-p b.th{font-size:30px;line-height:1.25}
+.pc-p i.rom{font-style:normal;font-size:13px}
+.pc-p em{font-style:normal;font-weight:600;font-size:13.5px}
+.pc-p small{font-size:11.5px;color:var(--ink-2);line-height:1.3}
+.pc-p .pp-tn,.pc-modelo .pp-tn{width:46px;height:16px}
+.pc-dib{font-size:30px;line-height:1}
+.pc-dib img,.pc-op-dib img{width:40px;height:40px}
+.pc-botones{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0 4px}
+.pc-marcas{display:flex;gap:12px;justify-content:center;font-size:12.5px;color:var(--ink-3)}
+.pc-zona:not(:empty){margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.pc .qopt{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pc-op-dib{font-size:28px;line-height:1}
+.pc-op-es{font-weight:600}
+.pc-pide{text-align:center;font-size:16px;margin:0 0 8px}
+.pc-modelo{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pc-modelo b.th{font-size:40px}
+.pc-modelo small{font-size:12px;color:var(--ink-2)}
+.pc-ver{margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,var(--surface));font-size:14.5px}
+.pc-ver p{margin:6px 0 0;font-size:13.5px;color:var(--ink-2)}
+.pc-ver--bien{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.pc-ver--mal{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.pc-mel{text-align:center;font-size:13.5px;margin:6px 0}`;
+  document.head.appendChild(st);
+})();
+
+/* ══════════════════════════════════════════════════════════
    LO TUYO: TU LISTA Y LA TARJETA PARA ENSEÑAR
    ══════════════════════════════════════════════════════════
    Dos cosas que faltaban y que van juntas.
@@ -18984,6 +19358,9 @@ function rutaLeccionesHTML(){
 
 function rutaLeccionHTML(l){
   const nota = rutaEstado().hechas[l.i];
+  /* las palabras de la lección que se confunden con otras (parecidas.js) */
+  const parecidas = typeof pcLeccionHTML === "function"
+    ? pcLeccionHTML(l.items.filter(it => it.t.k === "palabra").map(it => it.x[0]), 2) : "";
   return `<div class="ruta-lec pop">
     <div class="ruta-cab">
       <div class="eyebrow">Lección ${l.i + 1} de ${rutaLecciones().length}${nota !== undefined ? " · aprobada con " + nota + " %" : ""}</div>
@@ -18993,7 +19370,8 @@ function rutaLeccionHTML(l){
     <h3 class="ruta-paso"><span>1</span> Conócelas</h3>
     <p class="sec-note">Mira el dibujo, toca para oírlo y repítelo en voz alta.</p>
     <div class="bas-rej">${l.items.map(rutaFicha).join("")}</div>
-    <h3 class="ruta-paso"><span>2</span> Pruébate</h3>
+    ${parecidas}
+    <h3 class="ruta-paso"><span>${parecidas ? 3 : 2}</span> Pruébate</h3>
     <p class="sec-note">Preguntas de esta lección${l.i ? " y un par de las anteriores, para que no se olviden" : ""}.
       Con ${RUTA_APRUEBA} % o más se abre la siguiente.</p>
     <div class="card" id="rutaQuiz"><button class="btn btn--p btn--lg" id="rutaEmpieza">Empezar el test →</button></div>

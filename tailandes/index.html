@@ -5388,7 +5388,10 @@ document.addEventListener("click", e => {
   const say = e.target.closest("[data-say]");
   if(say){
     speak(say.dataset.say, say.matches(".iconbtn") ? say : null);
-    redrawContour(say.closest(".syl, .card, .result"), say.dataset.say);
+    /* si lo que se toca lleva su propia curva (las tarjetas de «suenan
+       casi igual»), esa; si no, la de su tarjeta. Antes se buscaba solo la
+       tarjeta y, con varias palabras dentro, se movía la de la primera */
+    redrawContour(say.querySelector(".pp-tn") ? say : say.closest(".pc-voz, .syl, .card, .result"), say.dataset.say);
     return;
   }
   const sp = e.target.closest("[data-speed]");

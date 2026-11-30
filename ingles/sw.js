@@ -1,5 +1,5 @@
-/* Sounds Right — caché offline. Versión: ingles-20261130-5rie */
-const CACHE = "ingles-20261130-5rie";
+/* Sounds Right — caché offline. Versión: ingles-20261130-535k */
+const CACHE = "ingles-20261130-535k";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

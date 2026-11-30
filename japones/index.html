@@ -459,7 +459,11 @@ canvas.trace{display:block; width:100%; height:auto; touch-action:none; cursor:c
 .tracewrap.t-grande .t-gbar .th{font-size:26px; margin-right:auto; min-width:1em}
 .tracewrap.t-grande .t-gbar .btn{min-height:44px; padding-inline:12px}
 .tracewrap.t-grande canvas.trace{flex:1 1 auto; min-height:0; width:100%; height:100%}
-.tracewrap.t-grande .t-gnota:not(:empty){display:block; padding:10px 14px; font-size:15px; border-top:1px solid var(--line)}
+/* la nota flota encima del lienzo: si ocupara sitio, el lienzo cambiaría
+   de tamaño al salir y se borraría lo trazado */
+.tracewrap.t-grande .t-gnota:not(:empty){display:block; position:absolute; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom));
+  padding:10px 14px; font-size:15px; border-radius:12px; background:var(--surface-2); border:1px solid var(--line); pointer-events:none;
+  box-shadow:0 6px 20px rgba(0,0,0,.25)}
 html.t-grande-on, html.t-grande-on body{overflow:hidden}
 /* «solo para suscriptores» */
 .sus-fondo{position:fixed; inset:0; z-index:9500; background:rgba(10,8,20,.62); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto}
@@ -6103,17 +6107,26 @@ VIEWS.escritura = {
         const final = trazoPal && trazoPal.i >= trazoPal.piezas.length;
         celebra(cv, final || !trazoPal ? (r.nota >= 85 || final ? "grande" : "peque") : "peque");
       }
-      if(trazoPal && r.nota >= 70){
-        trazoPal.hechas[trazoPal.i] = 1;
-        const yaToda = trazoPal.i >= trazoPal.piezas.length;
-        if(yaToda){
-          caja.insertAdjacentHTML("afterbegin", `<div class="t-logro">🎉 ¡Palabra lograda! Ya sabes escribir <span class="th">${esc(trazoPal.pal)}</span></div>`);
-          ganaXP(15);
+      /* Bien hecha: se pasa YA a la siguiente, con la nota a la vista.
+         Antes esperaba 1,3 s, y en ese rato la letra se quedaba vacía
+         (o volvía la misma) y quien ya había empezado a trazarla otra vez
+         la perdía al cambiar. Si sigues trazando, no se cambia. */
+      if(r.nota >= 70){
+        const hecha = `${r.nota >= 85 ? "✓ Clavada" : "✓ Bien"} (${r.nota}%)`;
+        if(trazoPal){
+          trazoPal.hechas[trazoPal.i] = 1;
+          const yaToda = trazoPal.i >= trazoPal.piezas.length;
+          if(yaToda){
+            caja.insertAdjacentHTML("afterbegin", `<div class="t-logro">🎉 ¡Palabra lograda! Ya sabes escribir <span class="th">${esc(trazoPal.pal)}</span></div>`);
+            ganaXP(15);
+            pintaPasos();
+          } else {
+            const t0 = trazoPal;
+            avanzaTrasNota(() => { if(trazoPal === t0) trazoPaso(t0.i + 1, hecha); });
+          }
         } else {
-          const t0 = trazoPal;
-          setTimeout(() => { if(trazoPal === t0) trazoPaso(t0.i + 1); }, 1300);
+          avanzaTrasNota(() => paso(1, hecha));
         }
-        pintaPasos();
       }
     }
 
@@ -6127,11 +6140,19 @@ VIEWS.escritura = {
       trazoPal = piezas.length > 1 ? {pal: th, piezas, i: 0, hechas: {}} : null;
       if(trazoPal) trazoPaso(0); else setChar(th);
     }
-    function trazoPaso(i){
+    function trazoPaso(i, hecha){
       if(!trazoPal) return;
       trazoPal.i = Math.max(0, Math.min(trazoPal.piezas.length, i));
-      setChar(trazoPal.i < trazoPal.piezas.length ? trazoPal.piezas[trazoPal.i] : trazoPal.pal, true);
+      setChar(trazoPal.i < trazoPal.piezas.length ? trazoPal.piezas[trazoPal.i] : trazoPal.pal, true, hecha);
       pintaPasos();
+    }
+    /* el salto a la siguiente, enseguida (lo justo para ver el verde),
+       salvo que ya hayas vuelto a poner el dedo */
+    let tAvanza = null;
+    function avanzaTrasNota(f){
+      clearTimeout(tAvanza);
+      const n = strokes.length;
+      tAvanza = setTimeout(() => { tAvanza = null; if(strokes.length === n && !curStroke) f(); }, 450);
     }
     function pintaPasos(){
       const p = $("#tPasos");
@@ -6173,15 +6194,20 @@ VIEWS.escritura = {
     cv.addEventListener("pointermove", e => { if(!curStroke) return; curStroke.push(pos(e)); redraw(); });
     cv.addEventListener("pointerup", () => { curStroke = null; });
     cv.addEventListener("pointerleave", () => { curStroke = null; });
-    const setChar = (c, enPalabra) => {
+    /* `hecha`: el aviso de la que acabas de hacer bien, que se queda a la
+       vista encima de la nueva */
+    const setChar = (c, enPalabra, hecha) => {
       if(!enPalabra && trazoPal){ trazoPal = null; pintaPasos(); }
+      clearTimeout(tAvanza); tAvanza = null;
       traceChar = c; strokes = [];
       if(animId){ clearTimeout(animId); animId = null; }
       animComp = null; animPunto = null; notaCapa = null;
-      const nc = $("#tNotaCaja"); if(nc) nc.innerHTML = "";
+      const nc = $("#tNotaCaja");
+      if(nc) nc.innerHTML = hecha ? `<span class="tn-vacio">${esc(hecha)} · ahora: <b class="th">${esc(c)}</b></span>` : "";
       redraw();
       const gl = document.getElementById("tGLetra"); if(gl) gl.textContent = c;
-      const gn = document.getElementById("tGNota"); if(gn) gn.innerHTML = "";
+      const gn = document.getElementById("tGNota");
+      if(gn) gn.innerHTML = hecha && grande ? `<b style="color:var(--ok)">${esc(hecha)}</b> · ahora: <b class="th">${esc(c)}</b>` : "";
       $("#tSay").innerHTML = sayBtn(c, c); $("#tSel").value = c; };
     $("#tSel").addEventListener("change", e => setChar(e.target.value));
     const olvidaNota = () => { notaCapa = null; const nc = $("#tNotaCaja"); if(nc) nc.innerHTML = ""; };
@@ -6190,10 +6216,10 @@ VIEWS.escritura = {
     $("#tGhost").addEventListener("click", e => { ghost = !ghost;
       e.target.setAttribute("aria-pressed", ghost); e.target.textContent = ghost ? "Modelo visible" : "Modelo oculto"; redraw(); });
     /* anterior y siguiente siguen el orden del desplegable: letras, luego vocales y signos */
-    const paso = d => {
+    const paso = (d, hecha) => {
       const ops = [...$("#tSel").options].map(o => o.value);
       const i = ops.indexOf(traceChar);
-      setChar(ops[((i < 0 ? 0 : i + d) + ops.length) % ops.length]);
+      setChar(ops[((i < 0 ? 0 : i + d) + ops.length) % ops.length], false, hecha);
     };
     $("#tPrev").addEventListener("click", () => paso(-1));
     $("#tNext").addEventListener("click", () => paso(1));

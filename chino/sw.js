@@ -1,5 +1,5 @@
-/* Sì Shēng — caché offline. Versión: chino-20261129-vxqx */
-const CACHE = "chino-20261129-vxqx";
+/* Sì Shēng — caché offline. Versión: chino-20261130-5n9r */
+const CACHE = "chino-20261130-5n9r";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

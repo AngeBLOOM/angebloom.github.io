@@ -450,6 +450,28 @@ tr:last-child td{border-bottom:0}
 /* ── writing ────────────────────────────────────────────── */
 .tracewrap{position:relative; border:1px solid var(--line); border-radius:var(--r); background:var(--surface); overflow:hidden}
 canvas.trace{display:block; width:100%; height:auto; touch-action:none; cursor:crosshair}
+/* la letra grande: el cuaderno a toda pantalla, para el dedo */
+.t-dedo{display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13.5px; margin:0 0 8px}
+.t-gbar,.t-gnota{display:none}
+.tracewrap.t-grande{position:fixed; inset:0; z-index:9000; border:0; border-radius:0; display:flex; flex-direction:column;
+  background:var(--surface) !important; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tracewrap.t-grande .t-gbar{display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border-bottom:1px solid var(--line); background:var(--surface-2,var(--surface))}
+.tracewrap.t-grande .t-gbar .th{font-size:26px; margin-right:auto; min-width:1em}
+.tracewrap.t-grande .t-gbar .btn{min-height:44px; padding-inline:12px}
+.tracewrap.t-grande canvas.trace{flex:1 1 auto; min-height:0; width:100%; height:100%}
+.tracewrap.t-grande .t-gnota:not(:empty){display:block; padding:10px 14px; font-size:15px; border-top:1px solid var(--line)}
+html.t-grande-on, html.t-grande-on body{overflow:hidden}
+/* «solo para suscriptores» */
+.sus-fondo{position:fixed; inset:0; z-index:9500; background:rgba(10,8,20,.62); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto}
+.sus-fondo .sus.card{position:relative; max-width:520px; width:100%; max-height:calc(100vh - 32px); overflow:auto; text-align:center;
+  background:var(--surface) !important; backdrop-filter:none; opacity:1; box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.sus-fondo .sus .pago .card{background:var(--surface-2) !important; backdrop-filter:none}
+.sus h2{margin:4px 0 8px}
+.sus .sus-cand{font-size:34px}
+.sus .pago{text-align:left; margin-top:10px}
+.sus .sus-x{position:absolute; top:8px; right:8px; border:0; background:none; font-size:20px; color:var(--ink-2); cursor:pointer; min-width:44px; min-height:44px}
+.sus .sus-no{margin-top:10px}
+html.sus-on, html.sus-on body{overflow:hidden}
 .kb{display:flex; flex-direction:column; gap:5px; margin-top:12px}
 .kbrow{display:flex; gap:4px; justify-content:center; flex-wrap:wrap}
 .kb button{
@@ -4658,8 +4680,10 @@ const COMPRA = {
    ══════════════════════════════════════════════════════════ */
 const ACCESO = {
   activo: true,
-  web: ["inicio", "basico", "temas", "cuerpo", "alfabeto", "perfil", "chat", "companeros"],
-  app: ["inicio", "hoy", "basico", "temas", "cuerpo", "perfil", "chat", "companeros", "alfabeto", "sonidos", "lectura", "vocabulario", "frases", "repaso"],
+  /* el cuaderno de trazado (escritura) es de todos: cada letra del
+     alfabeto, que es gratis, lleva su botón «Trazarla a mano» */
+  web: ["inicio", "basico", "temas", "cuerpo", "alfabeto", "escritura", "perfil", "chat", "companeros"],
+  app: ["inicio", "hoy", "basico", "temas", "cuerpo", "perfil", "chat", "companeros", "alfabeto", "escritura", "sonidos", "lectura", "vocabulario", "frases", "repaso"],
   planes: [
     {id:"1m",  nombre:"1 mes",    precio:"2,99 €",  url:"https://paypal.me/AngelyGDAZ/2.99EUR"},
     {id:"3m",  nombre:"3 meses",  precio:"6,99 €",  url:"https://paypal.me/AngelyGDAZ/6.99EUR"},
@@ -5185,7 +5209,9 @@ function accesoCompleto(){
   return !!(ACCESO_WEB && ACCESO_WEB.exp >= fechaLocal());
 }
 function abierta(id){
-  if(id === "canto") id = "tonos";        /* la clase de canto va con los tonos */
+  /* la clase de canto es de todos (los cursos con tonos): si la sección de
+     tonos está cerrada, se entra desde Inicio o desde el aviso */
+  if(id === "canto") return true;
   if(accesoCompleto()) return true;
   /* la app de PRUEBA (compilación debug) lo abre todo para poder probarla;
      la que se publica en Play contesta que no */
@@ -5245,14 +5271,19 @@ function pagoHTML(id){
         : "Lo de abajo se queda abierto siempre. Para el resto —gramática, conversaciones, juegos, hablar y todo lo demás— hace falta el curso completo."}</p>
     </div>
     ${libres ? `<p class="sec-note">Gratis: ${libres}</p>` : ""}`;
+  return cabeza + pagoCartasHTML();
+}
+/* lo que se compra, sin la cabecera: lo usan la pantalla de la sección
+   cerrada y el aviso «solo para suscriptores» */
+function pagoCartasHTML(){
   if(EN_APP){
-    return cabeza + `<div class="card pago">
+    return `<div class="card pago">
       <h2 class="sec">Suena Completo</h2>
       <p>Los siete cursos enteros, sin límite. Se gestiona y se cancela desde Google Play.</p>
       <button class="btn btn--p btn--lg" data-pago="suscribir">Suscribirme</button>
     </div>`;
   }
-  return cabeza + `<div class="pago">
+  return `<div class="pago">
     <div class="card">
       <h2 class="sec">En Android</h2>
       <p>La app trae más cosas gratis y el curso completo con suscripción.</p>
@@ -5296,6 +5327,39 @@ document.addEventListener("click", async e => {
   setTimeout(() => go(current, true), 700);
 });
 
+/* ── «Solo para suscriptores» ───────────────────────────
+   Tocar algo del curso completo sin tenerlo no lleva a una pantalla
+   vacía ni deja de pasar nada: sale este aviso con la tarjeta para
+   suscribirse, y «Ahora no» te deja donde estabas. */
+function abreSuscripcion(id, que){
+  cierraSuscripcion();
+  const nombre = que || (id ? NOMBRE_SECCION(id) : "Esta opción");
+  const d = document.createElement("div");
+  d.className = "sus-fondo";
+  d.innerHTML = `<div class="sus card" role="dialog" aria-modal="true" aria-labelledby="susTit">
+    <button class="sus-x" data-sus-cierra aria-label="Cerrar">✕</button>
+    <div class="sus-cand" aria-hidden="true">🔒</div>
+    <h2 id="susTit">Opción solo para suscriptores</h2>
+    <p><b>${esc(nombre)}</b> es parte del curso completo. Suscríbete y se abre todo: los siete cursos enteros.</p>
+    ${id === "tonos" && cantoEntradaHTML() ? `<p class="muted" style="font-size:13.5px">Gratis mientras tanto:</p>${cantoEntradaHTML()}` : ""}
+    ${pagoCartasHTML()}
+    <button class="btn btn--s sus-no" data-sus-cierra>Ahora no</button>
+  </div>`;
+  document.body.appendChild(d);
+  document.documentElement.classList.add("sus-on");
+  const b = d.querySelector("[data-pago], a.btn"); if(b) b.focus();
+}
+function cierraSuscripcion(){
+  document.querySelectorAll(".sus-fondo").forEach(x => x.remove());
+  document.documentElement.classList.remove("sus-on");
+}
+document.addEventListener("click", e => {
+  if(e.target.closest("[data-sus-cierra]") || e.target.classList.contains("sus-fondo")){ cierraSuscripcion(); return; }
+  const a = e.target.closest("[data-sus]");
+  if(a){ e.preventDefault(); abreSuscripcion(a.dataset.susSec || "", a.dataset.sus); }
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape") cierraSuscripcion(); });
+
 const VIEWS = {};
 let current = "", viewCleanup = null;
 const nextOf = id => { const i = NAV.findIndex(n => n[0] === id); return i >= 0 && i < NAV.length-1 ? NAV[i+1] : null; };
@@ -5306,6 +5370,10 @@ function go(id, vuelta){
   /* la sección cerrada se ve con su nombre en el menú, pero dentro sale
      cómo abrirla en vez del contenido */
   const cerrada = !abierta(id);
+  /* tocarla desde otra pantalla: el aviso de suscripción, sin moverte.
+     Si se llega por la dirección o con «atrás», la pantalla de pago. */
+  if(cerrada && !vuelta && current && current !== id){ abreSuscripcion(id); return; }
+  cierraSuscripcion();
   if(viewCleanup){ viewCleanup(); viewCleanup = null; }
   /* ¿es otra pantalla, o la misma que se repinta? (ver más abajo, el foco) */
   const otra = !!current && id !== current;
@@ -5666,6 +5734,7 @@ VIEWS.inicio = {
     <!-- las tres tareas del día van arriba del todo: son lo que se mira a diario,
          y enterradas bajo la portada no las encontraba nadie -->
     ${typeof semanaTarjetaHTML === "function" ? semanaTarjetaHTML() : ""}
+    ${LANG.secciones.indexOf("tonos") >= 0 && !abierta("tonos") ? cantoEntradaHTML() : ""}
     <div class="ini-tit ini-tit--hoy">Hoy <span>desliza →</span></div>
     <div class="ini-hoy">
     <div id="goalBox">${goalHTML()}</div>
@@ -5705,6 +5774,14 @@ VIEWS.inicio = {
 };
 
 /* ══ VISTA: TONOS ════════════════════════════════════════ */
+/* la entrada a la clase de canto: en Tonos y, si Tonos está cerrada, en Inicio */
+function cantoEntradaHTML(){
+  if(!(typeof HAY_CANTO === "function" && HAY_CANTO())) return "";
+  return `<div class="card cn-entra" data-go="canto" role="button" tabindex="0">
+      <span class="cn-cara" aria-hidden="true">${cnCara(52)}</span>
+      <span><b>🎤 Clase de canto con ${esc(AMIGO.nombre)}</b><span class="muted">¿Te cuesta oír los tonos? ${esc(AMIGO.nombre)} te guía con la voz, paso a paso, como en una clase de canto. Casi sin leer. Gratis.</span></span>
+      <span class="na" aria-hidden="true" style="margin-left:auto;font-size:22px">→</span></div>`;
+}
 VIEWS.tonos = {
   html(){
     return `
@@ -5712,10 +5789,7 @@ VIEWS.tonos = {
       <h1>${T("tonos_h1","Los cinco tonos")}</h1>
       <p class="lede">${T("tonos_lede","Los tonos no son entonación ni énfasis: son parte de la palabra, igual que una vocal. Escúchalos hasta distinguirlos, y solo después aprende a deducirlos al leer.")}</p></div>
 
-    ${typeof HAY_CANTO === "function" && HAY_CANTO() ? `<div class="card cn-entra" data-go="canto" role="button" tabindex="0">
-      <span class="cn-cara" aria-hidden="true">${cnCara(52)}</span>
-      <span><b>🎤 Clase de canto con ${esc(AMIGO.nombre)}</b><span class="muted">¿Te cuesta oír los tonos? ${esc(AMIGO.nombre)} te guía con la voz, paso a paso, como en una clase de canto. Casi sin leer.</span></span>
-      <span class="na" aria-hidden="true" style="margin-left:auto;font-size:22px">→</span></div>` : ""}
+    ${cantoEntradaHTML()}
 
     ${HAY_TONEAR() ? `<h2 class="sec">Entrénalo con la voz</h2>
     <p class="sec-note">Oírlos y hacerlos son dos cosas distintas. Aquí se pide un tono, lo dices
@@ -6043,7 +6117,22 @@ VIEWS.escritura = {
       <span id="tSay"></span>
     </div>
     <div class="t-pasos" id="tPasos" hidden></div>
-    <div class="tracewrap"><canvas class="trace" id="tCanvas" width="1200" height="380"></canvas></div>
+    <p class="t-dedo muted">✋ En el móvil, al empezar a trazar la letra se pone en grande, a toda pantalla, para que quepa bien el dedo.
+      <button class="btn btn--s" id="tGrande">🔍 Letra grande</button></p>
+    <div class="tracewrap">
+      <div class="t-gbar" aria-label="Herramientas del trazado">
+        <b class="th" id="tGLetra"></b>
+        <button class="btn btn--s" data-tg="tUndo">↶ Deshacer</button>
+        <button class="btn btn--s" data-tg="tClear">Borrar</button>
+        <button class="btn btn--s" data-tg="tGhost">Modelo</button>
+        <button class="btn btn--s" data-tg="tAnim">▶ Cómo se forma</button>
+        <button class="btn btn--s btn--p" data-tg="tNota">¿Qué tal?</button>
+        <button class="btn btn--s" data-tg="tNext">Siguiente →</button>
+        <button class="btn btn--s" id="tGCerrar" aria-label="Salir de la letra grande">✕</button>
+      </div>
+      <canvas class="trace" id="tCanvas" width="1200" height="380"></canvas>
+      <div class="t-gnota" id="tGNota" aria-live="polite"></div>
+    </div>
     <div id="tNotaCaja" aria-live="polite"></div>
 
     <h2 class="sec">Teclado ${idioma()}</h2>
@@ -6068,12 +6157,26 @@ VIEWS.escritura = {
     const cv = $("#tCanvas"), ctx = cv.getContext("2d");
     let ghost = true;
     /* ¿caben las dos cajas, o es un móvil y hay que poner solo una? */
-    const dosCajas = () => cv.clientWidth >= 520;
+    /* La letra grande: el lienzo ocupa toda la pantalla y todo crece con
+       él (la letra, las líneas, el grosor del trazo y lo que se perdona al
+       corregir). Con el dedo, y más con un dedo grande, en el cuadro
+       pequeño del móvil la letra quedaba del tamaño de una uña. */
+    const wrap = cv.closest(".tracewrap");
+    let grande = false;
+    const dosCajas = () => !grande && cv.clientWidth >= 520;
     let anchoCaja = cv.width / 2;
+    /* cuánto crece todo respecto al lienzo normal (430 de alto) */
+    let K = 1;
     const baseY = () => Math.round(cv.height * 0.705);
     function ajustaLienzo(){
       const dos = dosCajas();
-      const w = dos ? 1200 : 660, h = dos ? 380 : 430;
+      let w = dos ? 1200 : 660, h = dos ? 380 : 430;
+      if(grande){
+        const r = cv.getBoundingClientRect();
+        const prop = r.width > 0 && r.height > 0 ? r.height / r.width : 1.4;
+        h = Math.round(Math.max(430, Math.min(1400, 660 * prop)));
+      }
+      K = grande ? h / 430 : 1;
       if(cv.width !== w || cv.height !== h){
         cv.width = w; cv.height = h;
         strokes = []; notaCapa = null;
@@ -6089,12 +6192,12 @@ VIEWS.escritura = {
        forma, desde donde empieza, para ver de dónde sale cada parte. */
     /* una letra va a 220 px; una palabra entera se encoge hasta caber */
     const fuenteTrazo = () => {
-      const fam = CSSVAR('--thai') || 'sans-serif';
-      if(!traceChar || [...traceChar].length <= 2) return '220px ' + fam;
+      const fam = CSSVAR('--thai') || 'sans-serif', base = Math.round(220 * K);
+      if(!traceChar || ([...traceChar].length <= 2 && !grande)) return base + 'px ' + fam;
       const m = (fuenteTrazo.c || (fuenteTrazo.c = document.createElement('canvas').getContext('2d')));
-      m.font = '220px ' + fam;
+      m.font = base + 'px ' + fam;
       const ancho = m.measureText(traceChar).width || 1;
-      return Math.max(60, Math.min(220, Math.floor(220 * anchoCaja * 0.86 / ancho))) + 'px ' + fam;
+      return Math.max(60, Math.min(base, Math.floor(base * anchoCaja * 0.86 / ancho))) + 'px ' + fam;
     };
     let animComp = null, animPunto = null, animId = null;
 
@@ -6201,7 +6304,7 @@ VIEWS.escritura = {
       (dos ? [0, W/2] : [0]).forEach((ox, i) => {
         ctx.save(); ctx.translate(ox,0);
         ctx.strokeStyle = line; ctx.lineWidth = 1;
-        [[BY-198,4],[BY-138,0],[BY+2,0],[BY+62,4]].forEach(([y,dash]) => {
+        [[BY-198*K,4],[BY-138*K,0],[BY+2*K,0],[BY+62*K,4]].forEach(([y,dash]) => {
           ctx.setLineDash(dash ? [5,7] : []); ctx.globalAlpha = dash ? .55 : 1;
           ctx.beginPath(); ctx.moveTo(30,y); ctx.lineTo(AC-30,y); ctx.stroke();
         });
@@ -6214,7 +6317,7 @@ VIEWS.escritura = {
           ctx.globalAlpha = 1;
         }
         ctx.fillStyle = CSSVAR("--ink-3"); ctx.font = '600 15px Archivo,sans-serif'; ctx.textAlign = "left";
-        ctx.fillText(dos ? (i === 0 ? "1 · Repasa el modelo" : "2 · Ahora tú, sin modelo")
+        if(!grande) ctx.fillText(dos ? (i === 0 ? "1 · Repasa el modelo" : "2 · Ahora tú, sin modelo")
                           : (ghost ? "Repasa el modelo" : "Ahora tú, sin modelo"), 30, 42);
         ctx.restore();
       });
@@ -6226,13 +6329,13 @@ VIEWS.escritura = {
         ctx.drawImage(animComp, 0, 0);
         if(animPunto){
           ctx.fillStyle = CSSVAR("--accent"); ctx.beginPath();
-          ctx.arc(animPunto[0], animPunto[1], 9, 0, 7); ctx.fill();
+          ctx.arc(animPunto[0], animPunto[1], 9 * K, 0, 7); ctx.fill();
           ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
         }
       }
       /* el repaso en verde y rojo, debajo de tu trazo para no taparlo */
       if(notaCapa) ctx.drawImage(notaCapa, notaEnDer ? anchoCaja : 0, 0);
-      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ink; ctx.lineWidth = 5;
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ink; ctx.lineWidth = grosor();
       strokes.forEach(st => { if(st.length < 2) return;
         ctx.beginPath(); ctx.moveTo(st[0][0], st[0][1]);
         st.forEach(p => ctx.lineTo(p[0], p[1])); ctx.stroke(); });
@@ -6247,6 +6350,9 @@ VIEWS.escritura = {
        fino y otro engordado, y contando píxeles: es tosco, pero mide
        justo lo que se ve a ojo. */
     const TOL = 17;
+    /* el trazo: más gordo en el lienzo de una caja (el del móvil, que se ve
+       reducido) y más aún en la letra grande */
+    const grosor = () => Math.round((dosCajas() ? 5 : 8) * K);
     let notaCapa = null, notaEnDer = false;
 
     function notaDelTrazo(){
@@ -6278,10 +6384,11 @@ VIEWS.escritura = {
         return c;
       };
       const pix = c => c.getContext("2d").getImageData(0, 0, mitad, H).data;
-      const mFino = pix(modelo(0)), mGordo = pix(modelo(TOL * 2));
-      const uFino = pix(mio(6)), uGordo = pix(mio(6 + TOL * 2));
+      const tol = TOL * K, g = grosor();
+      const mFino = pix(modelo(0)), mGordo = pix(modelo(tol * 2));
+      const uFino = pix(mio(g)), uGordo = pix(mio(g + tol * 2));
 
-      const paso = 4;
+      const paso = Math.max(4, Math.round(4 * K));
       let mod = 0, modCub = 0, usr = 0, usrDentro = 0;
       const capa = lienzo(), cx = capa.getContext("2d");
       for(let y = 0; y < H; y += paso) for(let x = 0; x < mitad; x += paso){
@@ -6337,6 +6444,8 @@ VIEWS.escritura = {
           </div>
         </div>`;
       redraw();
+      const gn = document.getElementById("tGNota");
+      if(gn) gn.innerHTML = grande ? `<b style="color:var(--${r.nota >= 85 ? "ok" : r.nota >= 60 ? "gold" : "bad"})">${r.nota}%</b> ${juicio}${pega ? " " + pega : ""}` : "";
       if(r.nota >= 70) ganaXP(r.nota >= 85 ? 10 : 5);
       touchStreak();
       if(r.nota >= 70 && typeof celebra === "function"){
@@ -6387,7 +6496,28 @@ VIEWS.escritura = {
 
     const pos = e => { const r = cv.getBoundingClientRect();
       return [(e.clientX-r.left) * (cv.width/r.width), (e.clientY-r.top) * (cv.height/r.height)]; };
-    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId);
+    function ponGrande(si){
+      if(grande === si || !wrap) return;
+      grande = si;
+      /* a toda pantalla de verdad: dentro de la sección hay cajas con
+         transformaciones, y ahí «fixed» se queda encerrado en la caja.
+         Se lleva al final de la página y luego se devuelve a su sitio. */
+      if(si){ wrap._sitio = document.createComment("trazado"); wrap.before(wrap._sitio); document.body.appendChild(wrap); }
+      else if(wrap._sitio){ wrap._sitio.replaceWith(wrap); wrap._sitio = null; }
+      wrap.classList.toggle("t-grande", si);
+      document.documentElement.classList.toggle("t-grande-on", si);
+      strokes = []; curStroke = null; notaCapa = null;
+      const gn = document.getElementById("tGNota"); if(gn) gn.innerHTML = "";
+      const gl = document.getElementById("tGLetra"); if(gl) gl.textContent = traceChar || "";
+      if(si && !history.state?.tGrande){ try{ history.pushState({tGrande: 1}, ""); }catch(e){} }
+      if(!si && history.state?.tGrande){ try{ history.back(); }catch(e){} }
+      /* el lienzo cambia de tamaño en la página: se mide en el siguiente cuadro */
+      requestAnimationFrame(() => { cv.width = 1; redraw(); });
+    }
+    cv.addEventListener("pointerdown", e => {
+      /* en el móvil (una sola caja), tocar la letra pequeña la pone grande */
+      if(!grande && !dosCajas() && e.pointerType !== "mouse"){ e.preventDefault(); ponGrande(true); return; }
+      try{ cv.setPointerCapture(e.pointerId); }catch(err){}
       notaCapa = null; curStroke = [pos(e)]; strokes.push(curStroke); });
     cv.addEventListener("pointermove", e => { if(!curStroke) return; curStroke.push(pos(e)); redraw(); });
     cv.addEventListener("pointerup", () => { curStroke = null; });
@@ -6399,6 +6529,8 @@ VIEWS.escritura = {
       animComp = null; animPunto = null; notaCapa = null;
       const nc = $("#tNotaCaja"); if(nc) nc.innerHTML = "";
       redraw();
+      const gl = document.getElementById("tGLetra"); if(gl) gl.textContent = c;
+      const gn = document.getElementById("tGNota"); if(gn) gn.innerHTML = "";
       $("#tSay").innerHTML = sayBtn(c, c); $("#tSel").value = c; };
     $("#tSel").addEventListener("change", e => setChar(e.target.value));
     const olvidaNota = () => { notaCapa = null; const nc = $("#tNotaCaja"); if(nc) nc.innerHTML = ""; };
@@ -6419,6 +6551,20 @@ VIEWS.escritura = {
     if(bDia) bDia.addEventListener("click", () => { const it = trazoDelDia(); if(it) trazoEmpieza(it.th); });
     $("#tAnim").addEventListener("click", verComoSeForma);
     $("#tNota").addEventListener("click", pintaNota);
+    /* la barra de la letra grande usa los mismos botones de arriba */
+    document.querySelectorAll("[data-tg]").forEach(b => b.addEventListener("click", () => {
+      const o = document.getElementById(b.dataset.tg); if(o) o.click();
+      if(b.dataset.tg === "tGhost"){ const g = document.getElementById("tGhost"); b.textContent = g && g.getAttribute("aria-pressed") === "false" ? "Modelo: no" : "Modelo"; }
+    }));
+    const bG = $("#tGrande"); if(bG) bG.addEventListener("click", () => ponGrande(true));
+    const bGC = $("#tGCerrar"); if(bGC) bGC.addEventListener("click", () => ponGrande(false));
+    /* el botón «atrás» del teléfono cierra la letra grande, no la sección */
+    const alVolver = () => { if(grande && !history.state?.tGrande) ponGrandeSinHistoria(); };
+    function ponGrandeSinHistoria(){
+      grande = false; if(wrap._sitio){ wrap._sitio.replaceWith(wrap); wrap._sitio = null; } wrap.classList.remove("t-grande"); document.documentElement.classList.remove("t-grande-on");
+      strokes = []; notaCapa = null; requestAnimationFrame(() => { cv.width = 1; redraw(); });
+    }
+    window.addEventListener("popstate", alVolver);
     if(document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
     /* Al girar el teléfono cambia de una caja a dos, o al revés. Y hace
        falta mirarlo también cuando el bloque se despliega: hasta ese
@@ -6432,7 +6578,9 @@ VIEWS.escritura = {
     window.addEventListener("resize", alRedimensionar);
     const vigia = window.ResizeObserver ? new ResizeObserver(alRedimensionar) : null;
     if(vigia) vigia.observe(cv);
-    viewCleanup = () => { window.removeEventListener("resize", alRedimensionar); if(vigia) vigia.disconnect(); };
+    viewCleanup = () => { window.removeEventListener("resize", alRedimensionar); if(vigia) vigia.disconnect();
+      window.removeEventListener("popstate", alVolver); document.documentElement.classList.remove("t-grande-on");
+      if(wrap && wrap._sitio){ wrap.remove(); wrap._sitio = null; } };
     const delDia = trazoDelDia();
     if(delDia && traceChar === delDia.th) trazoEmpieza(delDia.th);
     else setChar(traceChar || letraPorAprender());
@@ -19051,8 +19199,8 @@ function papelHTML(){
       <input type="file" id="papelArchivo" accept="image/*" capture="environment" hidden></label>
     <div id="papelEstado" aria-live="polite"></div>
     <div id="papelRes"></div>`
-    : `<p>Corregir lo que escribes a mano es del <b>curso completo</b>.</p>
-       <button class="btn btn--p" data-go="hablar">Ver el curso completo</button>`}
+    : `<p>🔒 Corregir lo que escribes a mano es una opción <b>solo para suscriptores</b>.</p>
+       <button class="btn btn--p" data-sus="El corrector de letra a mano">Ver cómo suscribirme</button>`}
   </div>`;
 }
 

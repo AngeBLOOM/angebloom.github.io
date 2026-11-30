@@ -1,5 +1,5 @@
-/* Andiamo — caché offline. Versión: italiano-20261130-55ea */
-const CACHE = "italiano-20261130-55ea";
+/* Andiamo — caché offline. Versión: italiano-20261130-t1pg */
+const CACHE = "italiano-20261130-t1pg";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

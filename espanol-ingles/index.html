@@ -481,7 +481,7 @@ const DIBUJO_PALABRAS = {
   tortuga:"🐢", trabajo:"💼", caminar:"🚶", billete:"🎫", ciudad:"🏙️",
   cuenta:"🧾", "película":"🎬", pregunta:"❓", respuesta:"💬",
   "televisión":"📺", libro:"📖", recuerdo:"🎁", regalo:"🎁", entrada:"🎫",
-  "periódico":"📰", tonto:"🤪", valor:"💰", nueve:"9️⃣", siete:"7️⃣", cuatro:"4️⃣"
+  "periódico":"📰", tonto:"🤪", valor:"💰", fantasma:"👻", madera:"🪵", nuevo:"✨", nueve:"9️⃣", siete:"7️⃣", cuatro:"4️⃣"
 };
 const DIBUJO_CATEGORIA = {
   saludos:"👋", personas:"🧑", comida:"🍽️", viajar:"🧳", compras:"🛍️",
@@ -789,7 +789,7 @@ const SINONIMO = {
 
 /* Un emoji lo dibuja cada sistema a su manera; estos no. Lo que no
    tenga dibujo propio sigue con su emoji, que es mejor que nada. */
-function ilustracion(clave){
+function ilustracion(clave, emoji){
   if(!clave) return null;
   const k = SINONIMO[clave] || clave;
   /* Si la palabra tiene dibujo hecho a mano, ese manda. Va en la misma
@@ -798,6 +798,12 @@ function ilustracion(clave){
      arte-palabras; si no hay, ARTE queda vacio y esto ni se entera. */
   if(typeof ARTE !== "undefined" && ARTE && ARTE[k])
     return `<img class="ico ico-arte" src="./dibujos/${ARTE[k]}" alt="" loading="lazy" decoding="async">`;
+  /* Después, el dibujo de color del emoji de esa palabra (arte-color,
+     Fluent Emoji plano): los de línea, «palitos», se veían pobres sobre
+     todo grandes, en el «¿cuál de estas imágenes es?». El de línea queda
+     solo para lo que no tiene ninguno de los dos. */
+  const c = emoji && typeof DIB_COLOR !== "undefined" && DIB_COLOR && DIB_COLOR[emoji];
+  if(c) return `<img class="ico ico-arte ico-color" src="./dibujos-color/${c}" alt="" loading="lazy" decoding="async">`;
   return Object.prototype.hasOwnProperty.call(ILUSTRA, k) ? ILUSTRA[k] : null;
 }
 
@@ -2188,6 +2194,8 @@ function cpMotivoEntrar(cod){
     return "Google no reconoce esta versión de la app (falta dar de alta su firma en Firebase). Pasa a la versión de prueba o avisa para arreglarlo.";
   if(/network|Network|7:/i.test(c)) return "No hay conexión con Google. Revisa internet y vuelve a probar.";
   if(/Interrupted|TYPE_INTERRUPTED/i.test(c)) return "Se interrumpió. Vuelve a probar.";
+  if(/cancel/i.test(c)) return "Google cerró la ventana sin dar el permiso. Si elegiste tu cuenta y no entró, actualiza «Servicios de Google Play» en la Play Store, revisa que la fecha y hora del teléfono estén bien y vuelve a probar.";
+  if(/espera/i.test(c)) return "Google no ha contestado. Revisa la conexión y vuelve a probar.";
   if(/auth\/network-request-failed/.test(c)) return "No hay conexión. Revisa internet y vuelve a probar.";
   if(/auth\/invalid-credential|auth\/invalid-idp-response/.test(c)) return "Google dio un permiso que Firebase no acepta (firma o fecha del teléfono). Revisa la fecha y hora y vuelve a probar.";
   if(/auth\/operation-not-allowed/.test(c)) return "El acceso con Google está desactivado en el proyecto.";
@@ -2204,14 +2212,40 @@ function cpErrorEntrar(cod){
     e.innerHTML = esc(cpMotivoEntrar(cod)) + `<br><small style="opacity:.6">${esc(String(cod || "").slice(0, 160))}</small>`;
   }
 }
+/* Lo que se ve mientras se entra: antes no salía nada, y si Google no
+   contestaba (o contestaba «cancelado» después de elegir la cuenta) la
+   pantalla se quedaba igual, sin decir nada. */
+let cpEntrandoReloj = null;
+function cpEstadoEntrar(txt){
+  const v = document.getElementById("cpVista");
+  const caja = v && v.querySelector(".cp-entrada");
+  if(!caja) return;
+  let e = caja.querySelector(".cp-error");
+  if(!e){ e = document.createElement("p"); e.className = "cp-error"; caja.appendChild(e); }
+  e.innerHTML = txt ? `<span style="opacity:.8">${esc(txt)}</span>` : "";
+}
 window.__cuenta = async r => {
-  if(!r || !r.ok){ if(!r || r.error !== "cancelado") cpErrorEntrar(r && r.error); return; }
-  try{ await cp.fb.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.token)); }
+  clearTimeout(cpEntrandoReloj);
+  /* también «cancelado»: Google lo dice igual si cierras la ventana que si
+     eliges la cuenta y no da el permiso, y callarlo dejaba al tester sin
+     saber nada */
+  if(!r || !r.ok){
+    cpErrorEntrar(r && (r.error + (r.detalle ? " · " + r.detalle : "")));
+    return;
+  }
+  cpEstadoEntrar(cpT("Entrando…"));
+  try{ await cp.fb.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.token)); cpEstadoEntrar(""); }
   catch(e){ cpErrorEntrar(e && (e.code || e.message)); }
 };
 async function cpEntra(){
   if(!cp.fb) return;
-  if(window.SuenaCuenta){ SuenaCuenta.entrar(); return; }
+  if(window.SuenaCuenta){
+    cpEstadoEntrar(cpT("Abriendo tu cuenta de Google…"));
+    clearTimeout(cpEntrandoReloj);
+    cpEntrandoReloj = setTimeout(() => cpErrorEntrar("espera · sin respuesta de Google"), 45000);
+    SuenaCuenta.entrar();
+    return;
+  }
   const prov = new firebase.auth.GoogleAuthProvider();
   try{ await cp.fb.auth.signInWithPopup(prov); }
   catch(e){

@@ -1659,6 +1659,10 @@ th{background:var(--accent-wash); color:var(--brand-ink)}
   border:1px solid var(--line); background:var(--surface); box-shadow:0 8px 22px rgba(0,0,0,.18);
   opacity:0; visibility:hidden; transform:translateY(10px); transition:opacity .2s, visibility .2s, transform .2s;
 }
+/* hablar: se espera a que el micro esté abierto de verdad */
+.habla-espera{color:var(--ink-3); font-weight:600}
+.habla-ya{display:inline-block; font-weight:800; color:var(--ok); animation:hablaYa .9s ease-in-out infinite alternate}
+@keyframes hablaYa{from{transform:scale(1)} to{transform:scale(1.08)}}
 .tortuga.ver{opacity:.92; visibility:visible; transform:none}
 .tortuga:hover{border-color:var(--accent)}
 .tortuga.toca{animation:tortugaToca .5s ease}

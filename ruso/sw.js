@@ -1,5 +1,5 @@
-/* Bukva — caché offline. Versión: ruso-20261130-swvd */
-const CACHE = "ruso-20261130-swvd";
+/* Bukva — caché offline. Versión: ruso-20261201-0zux */
+const CACHE = "ruso-20261201-0zux";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
               "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 

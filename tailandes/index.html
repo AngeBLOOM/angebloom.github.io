@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   Hua Jai Thai — aprender tailandés desde cero, en español
-  © 2026 1 mes. Todos los derechos reservados.
-  https://angebloom.github.io/tailandes/
+  © 2026 Adjgd by FDP. Todos los derechos reservados.
+  https://USUARIO.github.io/tailandes/
 -->
 <html lang="es">
 <head>
@@ -12,13 +12,13 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FDFBF7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12100E" media="(prefers-color-scheme: dark)">
-<link rel="canonical" href="https://angebloom.github.io/tailandes/">
+<link rel="canonical" href="https://USUARIO.github.io/tailandes/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Hua Jai Thai">
 <meta property="og:title" content="Hua Jai Thai — aprender tailandés desde cero, en español">
 <meta property="og:description" content="Curso de tailandés en español: los 5 tonos con audio, las 44 consonantes y sus clases, gramática esencial, trazado de letras a mano, 155 palabras en tarjetas, 61 frases de viaje y juegos. Gratis y sin registro.">
-<meta property="og:url" content="https://angebloom.github.io/tailandes/">
-<meta property="og:image" content="https://angebloom.github.io/tailandes/og.png?v=2">
+<meta property="og:url" content="https://USUARIO.github.io/tailandes/">
+<meta property="og:image" content="https://USUARIO.github.io/tailandes/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Hua Jai Thai — Curso de tailandés en español: los 5 tonos con audio, las 44 consonantes y sus clases, gramática esencial, trazado de letras a mano, 155 palabras en tarjetas, 61 frases de viaje y juegos">
@@ -26,16 +26,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Hua Jai Thai — aprender tailandés desde cero, en español">
 <meta name="twitter:description" content="Curso de tailandés en español: los 5 tonos con audio, las 44 consonantes y sus clases, gramática esencial, trazado de letras a mano, 155 palabras en tarjetas, 61 frases de viaje y juegos. Gratis y sin registro.">
-<meta name="twitter:image" content="https://angebloom.github.io/tailandes/og.png?v=2">
-<meta name="author" content="1 mes">
-<meta name="copyright" content="© 2026 1 mes. Todos los derechos reservados.">
+<meta name="twitter:image" content="https://USUARIO.github.io/tailandes/og.png?v=2">
+<meta name="author" content="Adjgd by FDP">
+<meta name="copyright" content="© 2026 Adjgd by FDP. Todos los derechos reservados.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "LearningResource",
   "name": "Hua Jai Thai — aprender tailandés desde cero, en español",
   "description": "Curso de tailandés en español: los 5 tonos con audio, las 44 consonantes y sus clases, gramática esencial, trazado de letras a mano, 155 palabras en tarjetas, 61 frases de viaje y juegos. Gratis y sin registro.",
-  "url": "https://angebloom.github.io/tailandes/",
+  "url": "https://USUARIO.github.io/tailandes/",
   "inLanguage": "es",
   "teaches": "Idioma tailandés para hispanohablantes",
   "educationalLevel": "Principiante",
@@ -43,19 +43,19 @@
   "isAccessibleForFree": true,
   "author": {
     "@type": "Person",
-    "name": "1 mes"
+    "name": "Adjgd by FDP"
   },
   "creator": {
     "@type": "Person",
-    "name": "1 mes"
+    "name": "Adjgd by FDP"
   },
   "copyrightHolder": {
     "@type": "Person",
-    "name": "1 mes"
+    "name": "Adjgd by FDP"
   },
   "copyrightYear": 2026,
-  "copyrightNotice": "© 2026 1 mes. Todos los derechos reservados.",
-  "image": "https://angebloom.github.io/tailandes/icon-512.png"
+  "copyrightNotice": "© 2026 Adjgd by FDP. Todos los derechos reservados.",
+  "image": "https://USUARIO.github.io/tailandes/icon-512.png"
 }
 </script>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -1730,6 +1730,10 @@ th{background:var(--accent-wash); color:var(--brand-ink)}
   border:1px solid var(--line); background:var(--surface); box-shadow:0 8px 22px rgba(0,0,0,.18);
   opacity:0; visibility:hidden; transform:translateY(10px); transition:opacity .2s, visibility .2s, transform .2s;
 }
+/* hablar: se espera a que el micro esté abierto de verdad */
+.habla-espera{color:var(--ink-3); font-weight:600}
+.habla-ya{display:inline-block; font-weight:800; color:var(--ok); animation:hablaYa .9s ease-in-out infinite alternate}
+@keyframes hablaYa{from{transform:scale(1)} to{transform:scale(1.08)}}
 .tortuga.ver{opacity:.92; visibility:visible; transform:none}
 .tortuga:hover{border-color:var(--accent)}
 .tortuga.toca{animation:tortugaToca .5s ease}
@@ -5405,9 +5409,10 @@ function go(id, vuelta){
     <footer class="sitefoot">
       <span>
         <b class="credit">© ${AUTOR.desde}${new Date().getFullYear() > AUTOR.desde ? "–" + new Date().getFullYear() : ""}
-        ${esc(AUTOR.nombre)}</b> · ${esc(AUTOR.licencia)}<br>
-        ${SUPPORT.note} Tu progreso se guarda solo en este navegador.
-        ${ANALITICA.goatcounter ? "Contamos las visitas de forma anónima, sin cookies." : ""}
+        ${esc(AUTOR.nombre)}</b> · ${esc(AUTOR.licencia)}
+        ${EN_APP ? "" /* en la app no aplica: hay anuncios, no es un navegador y no se cuentan visitas */
+          : `<br>${SUPPORT.note} Tu progreso se guarda solo en este navegador.
+        ${ANALITICA.goatcounter ? "Contamos las visitas de forma anónima, sin cookies." : ""}`}
       </span>
       ${SUPPORT.url && !EN_APP ? `<span class="support">
         ${SUPPORT.hint ? `<i>${esc(SUPPORT.hint)}</i>` : ""}
@@ -6681,6 +6686,9 @@ function escuchaVoz(o){
         if(o.alInterino) o.alInterino(alts[0]);
       }
     };
+    /* «ya puedes hablar»: solo cuando el micro de verdad está abierto */
+    let listoDado = false;
+    r.onaudiostart = () => { if(!listoDado && o.alListo){ listoDado = true; o.alListo(); } };
     r.onerror = ev => {
       /* «no he oído nada» no es un fallo: lo resuelve onend volviendo a
          escuchar. Los demás sí cortan. */
@@ -6727,6 +6735,7 @@ window.__reconVoz = o => {
   const cb = reconCb[o && o.i];
   if(!cb) return;
   if(o.t === "final"){ delete reconCb[o.i]; cb.final(JSON.parse(o.d)); return; }
+  if(o.t === "start"){ if(cb.listo) cb.listo(); return; }
   if(o.t === "interino") cb.interino(JSON.parse(o.d));
   else if(o.t === "error") cb.error(o.d);
 };
@@ -6747,7 +6756,11 @@ function escuchaNativa(o){
   };
   /* el tope de siempre: pase lo que pase, el botón vuelve */
   const tope = setTimeout(() => interino ? acaba("ok", interino) : acaba("nada"), MAX);
+  let listoDado = false;
   reconCb[id] = {
+    /* el teléfono tarda en abrir el micro (medio segundo, a veces más):
+       hasta que avisa, lo que digas se pierde */
+    listo: () => { if(!listoDado && o.alListo){ listoDado = true; o.alListo(); } },
     interino: alts => { interino = alts; if(o.alInterino) o.alInterino(alts[0]); },
     final: alts => acaba("ok", alts),
     error: cod => {
@@ -6983,10 +6996,11 @@ function spkEngancha(){
       try{ if(sonando){ turnoGrabado++; sonando.pause(); sonando = null; } }catch(e){}
       try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
       const textoBtn = rec.innerHTML;
-      out.textContent = "Te escucho… dila cuando quieras. Toca «Parar» al acabar si no se para solo.";
+      out.innerHTML = `<span class="habla-espera">⏳ Un momento…</span>`;
       rec.innerHTML = `${svg("stop")} Parar`;
       spkRec = escuchaVoz({
         lang: LANG.voz,   /* lo declara el paquete: fijarlo a mano aquí lo rompe en los otros seis cursos */
+        alListo: () => { out.innerHTML = `<span class="habla-ya">🎤 ¡Habla ya!</span>`; },
         alInterino: t => { out.innerHTML = `Te oigo: «<span class="th">${esc(t)}</span>»…`; },
         alAcabar: () => { spkRec = null; rec.innerHTML = textoBtn; rec.disabled = false; },
         alSinNada: () => {
@@ -8859,9 +8873,10 @@ function escuchaRepeticion(btn, reintento){
   const textoBtn = btn.innerHTML;
   btn.classList.add("rep--oye");
   btn.innerHTML = `${svg("stop")} Parar`;
-  pinta(`<span class="muted">Te escucho… dilo cuando quieras.</span>`);
+  pinta(`<span class="habla-espera">⏳ Un momento…</span>`);
   const control = escuchaVoz({
     lang: LANG.voz,
+    alListo: () => pinta(`<span class="habla-ya">🎤 ¡Habla ya!</span>`),
     alInterino: t => pinta(`<span class="muted">Te oigo: «<span class="th">${esc(t)}</span>»…</span>`),
     alAcabar: () => { repEscuchas.delete(btn); btn.classList.remove("rep--oye"); btn.innerHTML = textoBtn; btn.disabled = false; },
     alSinNada: () => pinta(`<span class="muted">${REP_DICE["no-speech"]}</span>`),
@@ -9613,7 +9628,8 @@ function pintaCual(){
    manda a mano, que es lo único que se puede prometer sin un servidor
    detrás. Por eso la tarjeta dice exactamente cómo llega. */
 function compraHTML(){
-  if(!COMPRA || !COMPRA.activo || !COMPRA.url) return "";
+  /* el cuaderno en PDF se vende solo en la web: en la app no */
+  if(EN_APP || !COMPRA || !COMPRA.activo || !COMPRA.url) return "";
   const pags = LANG.cuadernoPaginas ? LANG.cuadernoPaginas + " páginas" : "más de 30 páginas";
   return `<div class="compra">
     <div class="compra-cab">
@@ -14110,6 +14126,8 @@ function cpMotivoEntrar(cod){
     return "Google no reconoce esta versión de la app (falta dar de alta su firma en Firebase). Pasa a la versión de prueba o avisa para arreglarlo.";
   if(/network|Network|7:/i.test(c)) return "No hay conexión con Google. Revisa internet y vuelve a probar.";
   if(/Interrupted|TYPE_INTERRUPTED/i.test(c)) return "Se interrumpió. Vuelve a probar.";
+  if(/cancel/i.test(c)) return "Google cerró la ventana sin dar el permiso. Si elegiste tu cuenta y no entró, actualiza «Servicios de Google Play» en la Play Store, revisa que la fecha y hora del teléfono estén bien y vuelve a probar.";
+  if(/espera/i.test(c)) return "Google no ha contestado. Revisa la conexión y vuelve a probar.";
   if(/auth\/network-request-failed/.test(c)) return "No hay conexión. Revisa internet y vuelve a probar.";
   if(/auth\/invalid-credential|auth\/invalid-idp-response/.test(c)) return "Google dio un permiso que Firebase no acepta (firma o fecha del teléfono). Revisa la fecha y hora y vuelve a probar.";
   if(/auth\/operation-not-allowed/.test(c)) return "El acceso con Google está desactivado en el proyecto.";
@@ -14126,14 +14144,40 @@ function cpErrorEntrar(cod){
     e.innerHTML = esc(cpMotivoEntrar(cod)) + `<br><small style="opacity:.6">${esc(String(cod || "").slice(0, 160))}</small>`;
   }
 }
+/* Lo que se ve mientras se entra: antes no salía nada, y si Google no
+   contestaba (o contestaba «cancelado» después de elegir la cuenta) la
+   pantalla se quedaba igual, sin decir nada. */
+let cpEntrandoReloj = null;
+function cpEstadoEntrar(txt){
+  const v = document.getElementById("cpVista");
+  const caja = v && v.querySelector(".cp-entrada");
+  if(!caja) return;
+  let e = caja.querySelector(".cp-error");
+  if(!e){ e = document.createElement("p"); e.className = "cp-error"; caja.appendChild(e); }
+  e.innerHTML = txt ? `<span style="opacity:.8">${esc(txt)}</span>` : "";
+}
 window.__cuenta = async r => {
-  if(!r || !r.ok){ if(!r || r.error !== "cancelado") cpErrorEntrar(r && r.error); return; }
-  try{ await cp.fb.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.token)); }
+  clearTimeout(cpEntrandoReloj);
+  /* también «cancelado»: Google lo dice igual si cierras la ventana que si
+     eliges la cuenta y no da el permiso, y callarlo dejaba al tester sin
+     saber nada */
+  if(!r || !r.ok){
+    cpErrorEntrar(r && (r.error + (r.detalle ? " · " + r.detalle : "")));
+    return;
+  }
+  cpEstadoEntrar(cpT("Entrando…"));
+  try{ await cp.fb.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.token)); cpEstadoEntrar(""); }
   catch(e){ cpErrorEntrar(e && (e.code || e.message)); }
 };
 async function cpEntra(){
   if(!cp.fb) return;
-  if(window.SuenaCuenta){ SuenaCuenta.entrar(); return; }
+  if(window.SuenaCuenta){
+    cpEstadoEntrar(cpT("Abriendo tu cuenta de Google…"));
+    clearTimeout(cpEntrandoReloj);
+    cpEntrandoReloj = setTimeout(() => cpErrorEntrar("espera · sin respuesta de Google"), 45000);
+    SuenaCuenta.entrar();
+    return;
+  }
   const prov = new firebase.auth.GoogleAuthProvider();
   try{ await cp.fb.auth.signInWithPopup(prov); }
   catch(e){
